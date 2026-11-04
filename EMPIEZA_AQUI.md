@@ -1,0 +1,88 @@
+# Angie — CSC430, Task 4
+
+Tu responsabilidad en el plan es **“Develop the interface that allows parents to see their kids' notes and absences.”** Este paquete contiene una primera implementación independiente de esa parte, con datos ficticios para mostrar cómo funciona.
+
+## 1. Qué hace tu parte
+
+- Muestra los hijos asociados al padre seleccionado.
+- Permite ver sus ausencias y el estado que asignó la escuela.
+- Busca por nombre del estudiante, fechas de ausencia y estado.
+- Abre y descarga las notas ya registradas.
+- Distingue el estado de la ausencia del estado de revisión de la nota.
+- Permite cambiar entre dos familias ficticias para comprobar la separación de registros.
+
+La creación de notas y el escaneo son la tarea 2 de Tavish; la vista de la escuela es la tarea 5 de Rashen. Tu pantalla lee las notas que esas partes registren cuando el grupo haga la integración.
+
+## 2. Cómo abrirlo en tu Mac
+
+1. Descarga el ZIP y haz doble clic para descomprimirlo.
+2. Abre **Terminal** desde Spotlight.
+3. Escribe `cd `, con un espacio al final. Arrastra la carpeta **Angie_Task4_Parent_Portal** desde Finder hasta Terminal y presiona Enter. En esa carpeta debes ver `server.py`.
+4. Escribe:
+
+```bash
+python3 server.py
+```
+
+5. Deja Terminal abierta. En Chrome o Safari entra a:
+
+**http://127.0.0.1:8000**
+
+6. Selecciona **Maria Bennett** y presiona **Open demo portal**.
+
+Para cerrar el programa, vuelve a Terminal y presiona **Control + C**.
+
+**No tienes que instalar Flask, crear un entorno virtual ni ejecutar SQL a mano.** El programa utiliza las herramientas incluidas en Python y crea automáticamente su propia base de demostración en `data/task4_demo.sqlite3`.
+
+Si tu Mac no encuentra `python3`, instala Python 3.10 o posterior desde https://www.python.org/downloads/ y vuelve a abrir Terminal. La versión usada para verificar este paquete fue Python 3.12.
+
+Si aparece “Address already in use”, ejecuta `python3 server.py --port 8001` y abre **http://127.0.0.1:8001**.
+
+Abrir `web/index.html` directamente con doble clic no conecta la base de datos: debes iniciar `server.py`.
+
+## 3. Qué mirar, cosa por cosa
+
+1. **Overview:** Maria debe ver Noah, Emma y Lily. Aparecen 9 ausencias: 4 excused, 2 pending review y 2 sin nota. La otra ausencia unexcused sí tiene una nota rechazada; por eso “missing notes” no equivale a “unexcused”.
+2. **Elige Noah:** deben aparecer 5 ausencias. Lily no tiene ninguna y muestra una pantalla vacía con conteos en cero.
+3. **Fechas:** con todos los niños seleccionados, filtra del 7 al 8 de octubre de 2026. Aparecen 2 ausencias de Noah. En Submitted notes aparece 1 documento que cubre ambos días.
+4. **View note:** abre el contenido, revisa las fechas y usa Download note. Todos los ejemplos están marcados como ficticios.
+5. **Submitted notes:** Maria tiene 6 documentos en total. Una nota puede justificar varios días y se cuenta una sola vez.
+6. **Switch demo account:** elige Daniel Reed. Solo debe aparecer Lucas, con 2 ausencias y 1 documento. No debe mostrar a los Bennett.
+7. **Reset:** limpia todos los filtros y vuelve a la vista completa de la familia activa.
+
+## 4. Qué archivos son tu trabajo
+
+| Archivo | Para qué sirve |
+| --- | --- |
+| `web/index.html` | Estructura de la pantalla de padres. |
+| `web/style.css` | Diseño, tamaños de pantalla y estilos. |
+| `web/app.js` | Filtros, llamadas a la API y visor de notas. |
+| `server.py` | API local que consulta SQLite y limita los registros a la familia activa. |
+| `schema.sql` | Esquema completo de la demostración; no es una migración del proyecto del grupo. |
+| `seed_demo.py` | Datos ficticios para probar la pantalla. |
+| `README.md` | Contrato de integración y explicación técnica en inglés para el grupo. |
+| `tests/test_portal.py` | Pruebas de filtros, documentos y acceso por familia. |
+
+## 5. Qué falta para que sea parte del proyecto del grupo
+
+Esta versión **funciona por separado**, pero todavía no está conectada al código de tus compañeros, porque no compartiste ese código ni el lenguaje que ya eligieron.
+
+1. **Con Allen:** confirmar cómo identificarán estudiantes, padres, ausencias y la nota de cada ausencia. En el esquema original falta esa relación y las claves foráneas dicen `user` en vez de `users`. No sustituyas su base de datos con esta demostración.
+2. **Con Tavish:** acordar cómo guardar el documento y sus datos: estudiante, fechas que cubre, tipo, fecha de envío, nombre de archivo y tipo de archivo. Tu pantalla debe leer exactamente esos datos.
+3. **Con el grupo:** reemplazar la selección de cuenta ficticia por la autenticación real del proyecto. El padre activo debe venir de una sesión verificada del servidor.
+4. **Con Rashen:** leer el estado que la escuela registra; tu vista de padres no debe decidir si una ausencia queda excused.
+5. **Con Jason:** ejecutar las pruebas y los pasos de la sección 3 después de conectar todas las partes.
+
+Si el grupo usa otro lenguaje o una app de escritorio, esta versión sirve como prototipo y referencia funcional. `README.md` describe los datos que necesita tu interfaz para poder adaptarla.
+
+## 6. Cómo explicarlo durante la demo
+
+“My part is the parent interface. A parent can select one of their children, view absence records, filter by student and date, and open submitted notes. The portal shows attendance status separately from the note's review status. This standalone prototype uses fictional data; the next step is connecting it to our shared database and login system.”
+
+Puedes mostrarlo en este orden: abrir Maria → elegir Noah → filtrar October 7–8 → abrir la nota → cambiar a Lily → cambiar a Daniel. Eso demuestra los casos principales sin alargar la presentación.
+
+## 7. Alcance de esta entrega
+
+Es un prototipo local de la tarea 4. No contiene escáner, envío de notas, decisiones de la escuela ni autenticación real. Los PDFs e imágenes tienen una ruta de visualización y descarga preparada; los documentos de muestra son texto. La integración con archivos subidos por el grupo se debe comprobar cuando exista esa función.
+
+El servidor solo escucha en tu propio equipo. No lo publiques ni lo uses con datos reales de estudiantes. Para reiniciar los ejemplos, detén el programa y elimina únicamente su archivo de demostración `data/task4_demo.sqlite3`; se vuelve a crear en el siguiente inicio.
