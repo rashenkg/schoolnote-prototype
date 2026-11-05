@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS notes (
     note BLOB NOT NULL
 );
 
--- New relationships required by Task 4.
+-- Shared relationships for the Task 4 parent and Task 5 school views.
 CREATE TABLE IF NOT EXISTS students (
     student_id INTEGER PRIMARY KEY,
     campus_id INTEGER NOT NULL REFERENCES campus(campus_id),
@@ -55,11 +55,23 @@ CREATE TABLE IF NOT EXISTS absences (
 CREATE TABLE IF NOT EXISTS note_metadata (
     note_id INTEGER PRIMARY KEY REFERENCES notes(note_id),
     note_type TEXT NOT NULL CHECK (note_type IN ('parent', 'doctor')),
-    review_status TEXT NOT NULL CHECK (review_status IN ('accepted', 'pending', 'rejected')),
+    review_status TEXT NOT NULL CHECK (review_status IN
+        ('accepted', 'pending', 'approved', 'rejected', 'needs_correction')),
     submitted_at TEXT NOT NULL,
     filename TEXT NOT NULL,
     mime_type TEXT NOT NULL CHECK (mime_type IN
         ('text/plain', 'application/pdf', 'image/png', 'image/jpeg'))
+);
+
+-- Task 5 review events preserve each decision and its staff comment.
+CREATE TABLE IF NOT EXISTS note_review_history (
+    review_id INTEGER PRIMARY KEY,
+    note_id INTEGER NOT NULL REFERENCES notes(note_id),
+    reviewer_user_id INTEGER NOT NULL REFERENCES users(user_id),
+    review_status TEXT NOT NULL CHECK (review_status IN
+        ('pending', 'approved', 'rejected', 'needs_correction')),
+    comment TEXT NOT NULL,
+    reviewed_at TEXT NOT NULL
 );
 
 -- A single note may explain more than one absence date for ONE student.
@@ -67,6 +79,13 @@ CREATE TABLE IF NOT EXISTS absence_note_assoc (
     absence_id INTEGER NOT NULL REFERENCES absences(absence_id),
     note_id INTEGER NOT NULL REFERENCES notes(note_id),
     PRIMARY KEY (absence_id, note_id)
+);
+
+-- Dates written on a submitted note are kept separate from school attendance.
+CREATE TABLE IF NOT EXISTS note_claimed_dates (
+    note_id INTEGER NOT NULL REFERENCES notes(note_id),
+    claimed_date TEXT NOT NULL,
+    PRIMARY KEY (note_id, claimed_date)
 );
 
 -- Prevent an association from attaching a file to a different campus/student.
@@ -109,3 +128,5 @@ END;
 
 CREATE INDEX IF NOT EXISTS idx_absences_student_date ON absences(student_id, absence_date);
 CREATE INDEX IF NOT EXISTS idx_absence_notes_note ON absence_note_assoc(note_id);
+CREATE INDEX IF NOT EXISTS idx_note_review_history_note ON note_review_history(note_id, review_id);
+CREATE INDEX IF NOT EXISTS idx_note_claimed_dates_date ON note_claimed_dates(claimed_date);

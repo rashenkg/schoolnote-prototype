@@ -11,7 +11,13 @@ Tu responsabilidad en el plan es **“Develop the interface that allows parents 
 - Distingue el estado de la ausencia del estado de revisión de la nota.
 - Permite cambiar entre dos familias ficticias para comprobar la separación de registros.
 
-La creación de notas y el escaneo son la tarea 2 de Tavish; la vista de la escuela es la tarea 5 de Rashen. Tu pantalla lee las notas que esas partes registren cuando el grupo haga la integración.
+La creación de notas y el escaneo son la tarea 2 de Tavish. La vista independiente de asistencia escolar de la tarea 5 está incluida en este prototipo; usa cuentas y datos ficticios hasta que el grupo integre autenticación y servicios reales.
+
+## 1A. Vista escolar de Task 5
+
+Elige **Attendance staff** en el selector de rol y abre la cuenta ficticia **Casey Morgan**. La pantalla muestra estudiantes de su escuela, días de ausencia, estado de asistencia y notas vinculadas. Busca por nombre, fechas, estado de asistencia o estado de revisión. Abre una nota para comparar las fechas escritas en ella con los días del registro escolar. Puedes registrar Approved, Rejected o Needs Correction con un comentario; Approved y Rejected son finales en esta versión. Cada decisión queda en el historial de demostración.
+
+Esta cuenta solo representa el alcance escolar de Maple Grove. No es un inicio de sesión real ni contiene datos de estudiantes reales. El recorrido de Task 5 y las responsabilidades de integración están en `docs/task-5-handoff.md`.
 
 ## 2. Cómo abrirlo en tu Mac
 
@@ -28,17 +34,26 @@ python3 server.py
 
 **http://127.0.0.1:8000**
 
-6. Selecciona **Maria Bennett** y presiona **Open demo portal**.
+6. Selecciona el rol **Parent**, elige **Maria Bennett** y presiona **Open demo portal**. Para la vista de Task 5, cambia el rol a **Attendance staff** y selecciona **Casey Morgan**.
 
 Para cerrar el programa, vuelve a Terminal y presiona **Control + C**.
 
-**No tienes que instalar Flask, crear un entorno virtual ni ejecutar SQL a mano.** El programa utiliza las herramientas incluidas en Python y crea automáticamente su propia base de demostración en `data/task4_demo.sqlite3`.
+**No tienes que instalar Flask, crear un entorno virtual ni ejecutar SQL a mano.** El programa utiliza las herramientas incluidas en Python y crea automáticamente su propia base de demostración en `data/schoolnote_demo.sqlite3`.
 
-Si tu Mac no encuentra `python3`, instala Python 3.10 o posterior desde https://www.python.org/downloads/ y vuelve a abrir Terminal. La versión usada para verificar este paquete fue Python 3.12.
+Si tu Mac no encuentra `python3`, instala Python 3.9 o posterior desde https://www.python.org/downloads/ y vuelve a abrir Terminal. Este recorrido de Task 5 se ejecutó con Python 3.9.6; las verificaciones anteriores de Task 4 usaron Python 3.12.
 
 Si aparece “Address already in use”, ejecuta `python3 server.py --port 8001` y abre **http://127.0.0.1:8001**.
 
 Abrir `web/index.html` directamente con doble clic no conecta la base de datos: debes iniciar `server.py`.
+
+Para probar usando una copia del esquema SQL original del proyecto, ejecuta desde la carpeta raíz:
+
+```bash
+cp data/db.sqlite3 data/schoolnote-local.sqlite3
+python3 server.py --db data/schoolnote-local.sqlite3
+```
+
+El servidor solo reconstruye esa copia cuando detecta exactamente las cuatro tablas originales vacías. No inicializa bases de datos con contenido ni archivos que no reconoce.
 
 ## 3. Qué mirar, cosa por cosa
 
@@ -54,12 +69,13 @@ Abrir `web/index.html` directamente con doble clic no conecta la base de datos: 
 
 | Archivo | Para qué sirve |
 | --- | --- |
-| `web/index.html` | Estructura de la pantalla de padres. |
-| `web/style.css` | Diseño, tamaños de pantalla y estilos. |
-| `web/app.js` | Filtros, llamadas a la API y visor de notas. |
-| `server.py` | API local que consulta SQLite y limita los registros a la familia activa. |
+| `web/index.html` | Estructura de las pantallas de padres y asistencia escolar. |
+| `web/style.css` | Diseño responsive y accesible para ambas vistas. |
+| `web/app.js` | Filtros, llamadas a la API, visor de notas y revisión escolar. |
+| `server.py` | API local con sesiones demo y acceso limitado por familia o escuela. |
 | `schema.sql` | Esquema completo de la demostración; no es una migración del proyecto del grupo. |
-| `seed_demo.py` | Datos ficticios para probar la pantalla. |
+| `seed_demo.py` | Cuentas y datos ficticios de Task 4 y Task 5. |
+| `docs/task-5-handoff.md` | Contrato de integración, límites y checklist de la próxima fase de pruebas. |
 | `README.md` | Contrato de integración y explicación técnica en inglés para el grupo. |
 | `tests/test_portal.py` | Pruebas de filtros, documentos y acceso por familia. |
 
@@ -69,8 +85,8 @@ Esta versión **funciona por separado**, pero todavía no está conectada al có
 
 1. **Con Allen:** confirmar cómo identificarán estudiantes, padres, ausencias y la nota de cada ausencia. En el esquema original falta esa relación y las claves foráneas dicen `user` en vez de `users`. No sustituyas su base de datos con esta demostración.
 2. **Con Tavish:** acordar cómo guardar el documento y sus datos: estudiante, fechas que cubre, tipo, fecha de envío, nombre de archivo y tipo de archivo. Tu pantalla debe leer exactamente esos datos.
-3. **Con el grupo:** reemplazar la selección de cuenta ficticia por la autenticación real del proyecto. El padre activo debe venir de una sesión verificada del servidor.
-4. **Con Rashen:** leer el estado que la escuela registra; tu vista de padres no debe decidir si una ausencia queda excused.
+3. **Con el grupo:** reemplazar la selección de cuenta ficticia por autenticación verificada para padres y personal de asistencia.
+4. **Con Rashen:** integrar la vista escolar y las decisiones de revisión en los servicios compartidos. La revisión de una nota no cambia por sí sola el estado de asistencia.
 5. **Con Jason:** ejecutar las pruebas y los pasos de la sección 3 después de conectar todas las partes.
 
 Si el grupo usa otro lenguaje o una app de escritorio, esta versión sirve como prototipo y referencia funcional. `README.md` describe los datos que necesita tu interfaz para poder adaptarla.
@@ -83,6 +99,6 @@ Puedes mostrarlo en este orden: abrir Maria → elegir Noah → filtrar October 
 
 ## 7. Alcance de esta entrega
 
-Es un prototipo local de la tarea 4. No contiene escáner, envío de notas, decisiones de la escuela ni autenticación real. Los PDFs e imágenes tienen una ruta de visualización y descarga preparada; los documentos de muestra son texto. La integración con archivos subidos por el grupo se debe comprobar cuando exista esa función.
+Es un prototipo local de las tareas 4 y 5. No contiene escáner, envío de notas, autenticación real ni integración con la base de datos del grupo. La vista escolar registra decisiones de revisión en su base ficticia, pero no modifica el estado de asistencia. Los PDFs e imágenes tienen una ruta de visualización y descarga preparada; los documentos de muestra son texto. La integración con archivos subidos por el grupo se debe comprobar cuando exista esa función.
 
-El servidor solo escucha en tu propio equipo. No lo publiques ni lo uses con datos reales de estudiantes. Para reiniciar los ejemplos, detén el programa y elimina únicamente su archivo de demostración `data/task4_demo.sqlite3`; se vuelve a crear en el siguiente inicio.
+El servidor solo escucha en tu propio equipo. No lo publiques ni lo uses con datos reales de estudiantes. Para reiniciar los ejemplos, detén el programa y elimina únicamente su archivo de demostración `data/schoolnote_demo.sqlite3`; se vuelve a crear en el siguiente inicio.

@@ -1,13 +1,19 @@
-"""Fictional data for the standalone Task 4 demo. Never run on a team's DB."""
+"""Fictional data for the standalone Tasks 4 and 5 demo. Never use a team's DB."""
 import sqlite3
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-DEMO_FILENAME = "task4_demo.sqlite3"
+DEMO_FILENAME = "schoolnote_demo.sqlite3"
+PROJECT_SCAFFOLD_TABLES = {"campus", "campus_user_assoc", "notes", "users"}
 
 
 def initialize_demo(path):
-    """Initialize only a new, empty DB; reject existing unrelated databases."""
+    """Initialize a new DB or rebuild the exact empty project scaffold.
+
+    The original four-table scaffold has no records and its user foreign keys
+    target a non-existent singular user table. It is safe to replace only
+    when those four are the complete user-table set and every one is empty.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(path) as db:
@@ -15,23 +21,33 @@ def initialize_demo(path):
         tables = {r[0] for r in db.execute(
             "SELECT name FROM sqlite_master WHERE type='table'")}
         if tables:
-            if "task4_demo_marker" not in tables or db.execute(
-                    "SELECT version FROM task4_demo_marker").fetchone() != (1,):
-                raise ValueError("This is not a Task 4 demo database. Use a new empty file.")
-            return
+            if "schoolnote_demo_marker" in tables and db.execute(
+                    "SELECT version FROM schoolnote_demo_marker").fetchone() == (1,):
+                return
+            counts = {table: db.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
+                      for table in tables}
+            if tables != PROJECT_SCAFFOLD_TABLES or any(counts.values()):
+                raise ValueError(
+                    "Refusing to initialize a non-empty or unrecognized database. "
+                    "Use a new demo file or a copy of the empty four-table project scaffold.")
+            db.execute("PRAGMA foreign_keys = OFF")
+            for table in ("notes", "campus_user_assoc", "campus", "users"):
+                db.execute(f'DROP TABLE "{table}"')
+            db.commit()
         db.executescript((ROOT / "schema.sql").read_text(encoding="utf-8"))
         # Marker and seed records commit together, so an interrupted seed is not
         # mistaken for a complete demo the next time the program starts.
         db.execute("BEGIN")
-        db.execute("CREATE TABLE task4_demo_marker (version INTEGER NOT NULL)")
-        db.execute("INSERT INTO task4_demo_marker VALUES (1)")
+        db.execute("CREATE TABLE schoolnote_demo_marker (version INTEGER NOT NULL)")
+        db.execute("INSERT INTO schoolnote_demo_marker VALUES (1)")
         db.executemany("INSERT INTO campus VALUES (?, ?)", [
             (1, "Maple Grove School"), (2, "Riverbend School")])
         db.executemany("INSERT INTO users VALUES (?, ?, ?, ?, ?)", [
             (1, "Maria", "Bennett", "maria@example.test", "000-000-0000"),
-            (2, "Daniel", "Reed", "daniel@example.test", "000-000-0000")])
+            (2, "Daniel", "Reed", "daniel@example.test", "000-000-0000"),
+            (3, "Casey", "Morgan", "casey.staff@example.test", "000-000-0000")])
         db.executemany("INSERT INTO campus_user_assoc VALUES (?, ?, ?)", [
-            (1, 1, "parent"), (2, 2, "parent")])
+            (1, 1, "parent"), (2, 2, "parent"), (1, 3, "attendance_staff")])
         db.executemany("INSERT INTO students VALUES (?, ?, ?, ?, ?)", [
             (101, 1, "Noah", "Bennett", "8"),
             (102, 1, "Emma", "Bennett", "5"),
@@ -53,12 +69,12 @@ def initialize_demo(path):
             (11, 201, "2026-10-12", "unexcused")])
         records = [
             (1001, 1, 1, "doctor", "pending", "2026-10-23", "Noah Bennett", "October 22"),
-            (1002, 1, 1, "parent", "accepted", "2026-10-09", "Noah Bennett", "October 7–8"),
-            (1003, 1, 1, "doctor", "accepted", "2026-09-15", "Noah Bennett", "September 14"),
+            (1002, 1, 1, "parent", "approved", "2026-10-09", "Noah Bennett", "October 7–8"),
+            (1003, 1, 1, "doctor", "approved", "2026-09-15", "Noah Bennett", "September 14"),
             (1004, 1, 1, "parent", "pending", "2026-10-27", "Emma Bennett", "October 26"),
-            (1005, 1, 1, "doctor", "accepted", "2026-10-20", "Emma Bennett", "October 19"),
+            (1005, 1, 1, "doctor", "approved", "2026-10-20", "Emma Bennett", "October 19"),
             (1006, 1, 1, "parent", "rejected", "2026-10-14", "Emma Bennett", "October 13"),
-            (2001, 2, 2, "parent", "accepted", "2026-10-22", "Lucas Reed", "October 21"),
+            (2001, 2, 2, "parent", "approved", "2026-10-22", "Lucas Reed", "October 21"),
         ]
         for note_id, parent, campus, kind, status, submitted, child, days in records:
             content = (
@@ -77,3 +93,11 @@ def initialize_demo(path):
         db.executemany("INSERT INTO absence_note_assoc VALUES (?, ?)", [
             (1, 1001), (2, 1002), (3, 1002), (5, 1003),
             (6, 1004), (7, 1005), (8, 1006), (10, 2001)])
+        # One deliberately mismatched date lets staff demonstrate comparison
+        # with the attendance ledger without altering that ledger.
+        db.executemany("INSERT INTO note_claimed_dates VALUES (?, ?)", [
+            (1001, "2026-10-22"), (1001, "2026-10-23"),
+            (1002, "2026-10-07"), (1002, "2026-10-08"),
+            (1003, "2026-09-14"), (1004, "2026-10-26"),
+            (1005, "2026-10-19"), (1006, "2026-10-13"),
+            (2001, "2026-10-21")])
