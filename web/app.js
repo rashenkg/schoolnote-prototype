@@ -2,9 +2,9 @@
 
 // All data comes from the Python API. No student records are hard-coded here.
 const $ = (id) => document.getElementById(id);
-const state = { parent: null, children: [], absences: [], notes: [], view: "dashboard" };
+const state = { parent: null, staff: null, children: [], absences: [], notes: [], staffData: null, view: "dashboard" };
 const attendanceLabels = { excused: "Excused", pending: "Pending review", unexcused: "Unexcused" };
-const reviewLabels = { accepted: "Accepted", pending: "Pending", rejected: "Rejected" };
+const reviewLabels = { accepted: "Approved", pending: "Pending", approved: "Approved", rejected: "Rejected", needs_correction: "Needs Correction" };
 let loadController;
 let searchTimer;
 let noteController;
@@ -47,7 +47,9 @@ async function api(path, options = {}) {
     if (response.status === 401) {
       loadController?.abort();
       if ($("note-dialog").open) $("note-dialog").close();
+      if ($("staff-review-dialog").open) $("staff-review-dialog").close();
       $("portal").hidden = true;
+      $("staff-portal").hidden = true;
       $("login").hidden = false;
     }
     throw new Error(data.error || "Something went wrong. Please try again.");
@@ -119,7 +121,7 @@ function studentCell(record) {
   const wrap = el("div", "student-cell");
   const text = el("span");
   const child = state.children.find((c) => c.student_id === record.student_id);
-  text.append(el("strong", "", fullName(record)), el("small", "", child ? "Grade " + child.grade : ""));
+  text.append(el("strong", "", fullName(record)), el("small", "", child ? "Grade " + child.grade : (record.grade ? "Grade " + record.grade : "")));
   wrap.append(el("span", "avatar", initials(record)), text);
   cell.append(wrap);
   return cell;
@@ -217,6 +219,176 @@ async function refresh() {
     if (!signal.aborted) document.querySelector(".records-panel").setAttribute("aria-busy", "false");
   }
 }
+function renderStaffStudents() {
+  const data = state.staffData || { students: [], absences: [] };
+  $("staff-student-count").textContent = data.students.length + (data.students.length === 1 ? " student" : " students");
+  const counts = new Map();
+  data.absences.forEach((absence) => counts.set(absence.student_id, (counts.get(absence.student_id) || 0) + 1));
+  $("staff-students").replaceChildren(...data.students.map((student) => {
+    const card = el("article", "staff-student-card");
+    card.append(el("span", "avatar", initials(student)));
+    const identity = el("span");
+    identity.append(el("strong", "", fullName(student)), el("small", "", "Grade " + student.grade + " · " + student.campus_name));
+    card.append(identity, el("span", "student-absence-count", (counts.get(student.student_id) || 0) + " absence days"));
+    return card;
+  }));
+}
+function renderStaffSummary() {
+  const absences = state.staffData?.absences || [];
+  const notes = new Map();
+  absences.forEach((absence) => absence.notes.forEach((note) => notes.set(note.note_id, note)));
+  const noteList = [...notes.values()];
+  const stats = [
+    ["Students", state.staffData?.students.length || 0, "In your assigned school", "home"],
+    ["Absence days", absences.length, "School attendance records", "calendar"],
+    ["Pending notes", noteList.filter((note) => note.review_status === "pending").length, "Awaiting a staff decision", "clock"],
+    ["Needs correction", noteList.filter((note) => note.review_status === "needs_correction").length, "Sender action requested", "note"]
+  ];
+  $("staff-summary").replaceChildren(...stats.map(([label, count, caption, symbol]) => {
+    const article = el("article", "stat");
+    const top = el("div", "stat-top");
+    top.append(el("span", "", label), icon(symbol));
+    article.append(top, el("div", "stat-value", count), el("p", "stat-caption", caption));
+    return article;
+  }));
+}
+function renderStaffRecords() {
+  const absences = [...(state.staffData?.absences || [])];
+  $("staff-record-count").textContent = absences.length + (absences.length === 1 ? " absence day" : " absence days") + " in this view";
+  $("staff-empty").hidden = absences.length > 0;
+  $("staff-records").hidden = absences.length === 0;
+  if (!absences.length) { $("staff-records").replaceChildren(); return; }
+  const table = el("table");
+  const caption = el("caption", "sr-only", "School absence records and linked note review status");
+  const head = el("thead");
+  const row = el("tr");
+  ["ABSENCE DATE", "STUDENT", "ATTENDANCE STATUS", "LINKED NOTE REVIEW", "ACTION"].forEach((label) => {
+    const th = el("th", "", label); th.scope = "col"; row.append(th);
+  });
+  head.append(row);
+  const body = el("tbody");
+  absences.forEach((absence) => {
+    const tr = el("tr");
+    tr.append(el("td", "date-cell", day(absence.absence_date)), studentCell(absence));
+    const attendance = el("td"); attendance.append(badge(absence.status, attendanceLabels)); tr.append(attendance);
+    const noteCell = el("td");
+    const actionCell = el("td");
+    const actions = el("div", "note-actions");
+    if (absence.notes.length) {
+      absence.notes.forEach((note) => {
+        const noteLine = el("div", "staff-note-line");
+        noteLine.append(el("span", "note-kind", (note.note_type === "doctor" ? "Doctor" : "Parent") + " note · " + (reviewLabels[note.review_status] || note.review_status)));
+        const button = el("button", "view-button", "Review note " + note.note_id);
+        button.type = "button";
+        button.addEventListener("click", () => openStaffNote(note.note_id, button));
+        actions.append(button);
+        noteCell.append(noteLine);
+      });
+    } else {
+      noteCell.append(el("span", "subtle", "No note linked"));
+      actions.append(el("span", "subtle", "—"));
+    }
+    actionCell.append(actions);
+    tr.append(noteCell, actionCell);
+    body.append(tr);
+  });
+  table.append(caption, head, body);
+  $("staff-records").replaceChildren(table);
+}
+function renderStaff() {
+  renderStaffStudents();
+  renderStaffSummary();
+  renderStaffRecords();
+}
+async function refreshStaff() {
+  if (!state.staff) return;
+  const start = $("staff-start").value;
+  const end = $("staff-end").value;
+  if (start && end && start > end) {
+    showStaffError("The start date must be on or before the end date.");
+    state.staffData = { students: [], absences: [] }; renderStaff(); return;
+  }
+  showStaffError("");
+  const query = new URLSearchParams();
+  for (const [key, id] of [["q", "staff-search"], ["start_date", "staff-start"], ["end_date", "staff-end"], ["attendance_status", "staff-attendance"], ["review_status", "staff-review"]]) {
+    if ($(id).value) query.set(key, $(id).value);
+  }
+  $("staff-records").setAttribute("aria-busy", "true");
+  try {
+    state.staffData = await api("/api/staff/overview?" + query);
+    $("staff-campus-banner").textContent = state.staffData.campus_names.join(" · ") || "School view";
+    renderStaff();
+  } catch (error) {
+    state.staffData = { students: [], absences: [] }; renderStaff();
+    showStaffError(error.message);
+  } finally { $("staff-records").setAttribute("aria-busy", "false"); }
+}
+function showStaffError(message) {
+  $("staff-error").textContent = message || "";
+  $("staff-error").hidden = !message;
+}
+async function openStaffNote(id, button) {
+  button.disabled = true;
+  try {
+    const { note } = await api("/api/staff/notes/" + id);
+    $("staff-note-title").textContent = (note.note_type === "doctor" ? "Doctor" : "Parent") + " note · " + fullName(note);
+    $("staff-note-meta").replaceChildren(
+      badge(note.review_status, reviewLabels),
+      el("p", "", "Note ID: " + note.note_id + " · Submitted: " + day(note.submitted_at)),
+      el("p", "", "Student: " + fullName(note) + " · Grade " + note.grade)
+    );
+    const schoolDates = new Map(note.absence_records.map((record) => [record.absence_date, record]));
+    const allDates = [...new Set([...note.claimed_dates, ...note.absence_records.map((record) => record.absence_date)])].sort();
+    const comparison = el("table");
+    const tableHead = el("thead");
+    const header = el("tr");
+    ["DATE", "CLAIMED ON NOTE", "SCHOOL ATTENDANCE", "COMPARISON"].forEach((label) => {
+      const th = el("th", "", label); th.scope = "col"; header.append(th);
+    });
+    tableHead.append(header);
+    const tableBody = el("tbody");
+    allDates.forEach((iso) => {
+      const record = schoolDates.get(iso);
+      const claimed = note.claimed_dates.includes(iso);
+      const row = el("tr");
+      row.append(el("td", "", day(iso)), el("td", "", claimed ? "Yes" : "No"));
+      const attendance = el("td");
+      attendance.append(record ? badge(record.status, attendanceLabels) : el("span", "subtle", "No attendance record"));
+      row.append(attendance);
+      row.append(el("td", claimed && record ? "date-match" : "date-missing",
+        claimed && record ? "Date linked to a school record" :
+          claimed ? "Note claims a date with no school record" : "School record not claimed by note"));
+      tableBody.append(row);
+    });
+    comparison.append(tableHead, tableBody);
+    $("staff-date-comparison").replaceChildren(comparison);
+    const fileUrl = "/api/staff/notes/" + note.note_id + "/file";
+    let preview;
+    if (note.preview_text !== null) preview = el("pre", "", note.preview_text);
+    else if (["image/png", "image/jpeg"].includes(note.mime_type)) {
+      preview = el("img"); preview.src = fileUrl + "?view=1"; preview.alt = "Submitted note for " + fullName(note);
+    } else {
+      preview = el("iframe"); preview.src = fileUrl + "?view=1"; preview.title = "Submitted absence note PDF";
+    }
+    $("staff-note-preview").replaceChildren(preview);
+    const history = note.review_history || [];
+    $("staff-review-history").replaceChildren(...(history.length ? history.map((item) => {
+      const li = el("li");
+      li.append(el("strong", "", (reviewLabels[item.review_status] || item.review_status) + " · " +
+        item.reviewer_fname + " " + item.reviewer_lname + " · " + day(item.reviewed_at.slice(0, 10))),
+        el("p", "", item.comment));
+      return li;
+    }) : [el("li", "subtle", "No staff review has been recorded.")]));
+    const terminal = ["approved", "accepted", "rejected"].includes(note.review_status);
+    $("staff-review-form").hidden = terminal;
+    $("staff-review-comment").value = "";
+    $("staff-review-form").dataset.noteId = note.note_id;
+    if (!$("staff-review-dialog").open) $("staff-review-dialog").showModal();
+    $("staff-review-comment").focus();
+  } catch (error) {
+    showStaffError(error.message);
+  } finally { button.disabled = false; }
+}
 async function openNote(id, button) {
   button.disabled = true;
   noteController?.abort();
@@ -243,6 +415,9 @@ async function openNote(id, button) {
 }
 async function startPortal(session) {
   state.parent = session.parent;
+  state.staff = null;
+  document.querySelector(".skip-link").href = "#main";
+  $("staff-portal").hidden = true;
   const { children } = await api("/api/children");
   state.children = children;
   state.absences = []; state.notes = [];
@@ -255,11 +430,43 @@ async function startPortal(session) {
   setView();
   await refresh();
 }
+async function startStaffPortal(session) {
+  state.staff = session.staff;
+  state.parent = null;
+  document.querySelector(".skip-link").href = "#staff-main";
+  state.children = [];
+  state.absences = [];
+  state.notes = [];
+  $("portal").hidden = true;
+  $("staff-name").textContent = fullName(state.staff);
+  $("staff-avatar").textContent = initials(state.staff);
+  $("login").hidden = true;
+  $("staff-portal").hidden = false;
+  $("staff-search").value = "";
+  $("staff-start").value = "";
+  $("staff-end").value = "";
+  $("staff-attendance").value = "";
+  $("staff-review").value = "";
+  await refreshStaff();
+}
+function populateAccounts(session) {
+  const role = $("demo-role").value;
+  const staff = role === "attendance_staff";
+  const accounts = staff ? session.demo_staff_accounts : session.demo_accounts;
+  $("account-label").textContent = staff ? "Attendance staff account" : "Demo parent";
+  $("account").replaceChildren(...accounts.map((person) => new Option(fullName(person), person.user_id)));
+  $("account").required = true;
+  $("login-error").hidden = accounts.length > 0;
+  if (!accounts.length) {
+    $("login-error").textContent = "No demo account is available for this role.";
+  }
+}
 async function initialize() {
   try {
     const session = await api("/api/session");
-    $("account").replaceChildren(...session.demo_accounts.map((p) => new Option(fullName(p), p.user_id)));
-    if (session.parent) await startPortal(session);
+    populateAccounts(session);
+    if (session.staff) await startStaffPortal(session);
+    else if (session.parent) await startPortal(session);
     else $("login").hidden = false;
   } catch (error) {
     $("login").hidden = false;
@@ -273,8 +480,11 @@ $("login-form").addEventListener("submit", async (event) => {
   button.disabled = true;
   $("login-error").hidden = true;
   try {
-    await api("/api/demo/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: Number($("account").value) }) });
-    await startPortal(await api("/api/session"));
+    const role = $("demo-role").value;
+    await api("/api/demo/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: Number($("account").value), role }) });
+    const session = await api("/api/session");
+    if (session.staff) await startStaffPortal(session);
+    else await startPortal(session);
   } catch (error) {
     $("login-error").textContent = error.message;
     $("login-error").hidden = false;
@@ -284,13 +494,60 @@ $("switch-account").addEventListener("click", async () => {
   try {
     loadController?.abort(); noteController?.abort(); clearTimeout(searchTimer);
     await api("/api/logout", { method: "POST" });
-    state.parent = null; state.children = []; state.absences = []; state.notes = [];
+    state.parent = null; state.staff = null; state.children = []; state.absences = []; state.notes = []; state.staffData = null;
     if ($("note-dialog").open) $("note-dialog").close();
     $("note-preview").replaceChildren();
     clearFilters(); render(); showError("");
-    $("portal").hidden = true; $("login").hidden = false;
+    $("staff-portal").hidden = true; $("portal").hidden = true; $("login").hidden = false;
+    populateAccounts(await api("/api/session"));
     $("account").focus();
   } catch (error) { showError(error.message); }
+});
+async function switchDemoAccount() {
+  try {
+    loadController?.abort(); noteController?.abort(); clearTimeout(searchTimer);
+    await api("/api/logout", { method: "POST" });
+    state.parent = null; state.staff = null; state.children = []; state.absences = []; state.notes = []; state.staffData = null;
+    if ($("note-dialog").open) $("note-dialog").close();
+    if ($("staff-review-dialog").open) $("staff-review-dialog").close();
+    $("note-preview").replaceChildren(); $("staff-note-preview").replaceChildren();
+    clearFilters(); render(); showError(""); showStaffError("");
+    $("staff-portal").hidden = true; $("portal").hidden = true; $("login").hidden = false;
+    populateAccounts(await api("/api/session"));
+    $("account").focus();
+  } catch (error) { showStaffError(error.message); }
+}
+$("staff-switch-account").addEventListener("click", switchDemoAccount);
+$("demo-role").addEventListener("change", async () => {
+  try { populateAccounts(await api("/api/session")); }
+  catch (error) { $("login-error").textContent = error.message; $("login-error").hidden = false; }
+});
+$("staff-filters").addEventListener("submit", (event) => { event.preventDefault(); refreshStaff(); });
+for (const id of ["staff-start", "staff-end", "staff-attendance", "staff-review"]) $(id).addEventListener("change", refreshStaff);
+$("staff-search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(refreshStaff, 250); });
+$("staff-reset").addEventListener("click", () => {
+  $("staff-filters").reset();
+  refreshStaff();
+});
+$("close-staff-review").addEventListener("click", () => $("staff-review-dialog").close());
+$("staff-review-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const decision = event.submitter?.value;
+  const noteId = $("staff-review-form").dataset.noteId;
+  const comment = $("staff-review-comment").value.trim();
+  if (!decision || !comment) return;
+  $("staff-review-form").setAttribute("aria-busy", "true");
+  try {
+    await api("/api/staff/notes/" + noteId + "/review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ review_status: decision, comment })
+    });
+    $("staff-review-dialog").close();
+    await refreshStaff();
+  } catch (error) {
+    showStaffError(error.message);
+  } finally { $("staff-review-form").setAttribute("aria-busy", "false"); }
 });
 $("filters").addEventListener("submit", (event) => { event.preventDefault(); clearTimeout(searchTimer); refresh(); });
 for (const id of ["student", "start-date", "end-date", "status"]) $(id).addEventListener("change", refresh);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Task 4 parent portal: local classroom demo, Python standard library only.
+"""SchoolNote Tasks 4 and 5: local classroom demo, Python standard library only.
 
 Run: python3 server.py
 This server deliberately binds ONLY to 127.0.0.1. Demo account selection is
@@ -14,7 +14,7 @@ import re
 import secrets
 import sqlite3
 import time
-from datetime import date
+from datetime import date, datetime, timezone
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from seed_demo import ROOT, DEMO_FILENAME, initialize_demo
 
-COOKIE = "task4_demo_session"
+COOKIE = "schoolnote_demo_session"
 STATUSES = {"excused", "pending", "unexcused"}
 SESSION_SECONDS = 8 * 60 * 60
 MAX_BODY = 2048
@@ -40,14 +40,14 @@ def connect(path):
     return db
 
 
-def session_token(parent_id, secret):
-    payload = f"{parent_id}:{int(time.time()) + SESSION_SECONDS}".encode()
+def session_token(user_id, secret, role="parent"):
+    payload = f"{role}:{user_id}:{int(time.time()) + SESSION_SECONDS}".encode()
     encoded = base64.urlsafe_b64encode(payload).decode().rstrip("=")
     signature = hmac.new(secret, encoded.encode(), hashlib.sha256).hexdigest()
     return encoded + "." + signature
 
 
-def session_parent(cookie_header, secret):
+def session_identity(cookie_header, secret):
     try:
         jar = SimpleCookie()
         jar.load(cookie_header or "")
@@ -56,11 +56,21 @@ def session_parent(cookie_header, secret):
         expected = hmac.new(secret, encoded.encode(), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(signature, expected):
             return None
-        parent, expires = base64.urlsafe_b64decode(
+        role, user_id, expires = base64.urlsafe_b64decode(
             encoded + "=" * (-len(encoded) % 4)).decode().split(":")
-        return int(parent) if int(expires) > time.time() else None
+        return (int(user_id), role) if int(expires) > time.time() else None
     except (KeyError, ValueError, UnicodeError):
         return None
+
+
+def session_parent(cookie_header, secret):
+    identity = session_identity(cookie_header, secret)
+    return identity[0] if identity and identity[1] == "parent" else None
+
+
+def session_staff(cookie_header, secret):
+    identity = session_identity(cookie_header, secret)
+    return identity[0] if identity and identity[1] == "attendance_staff" else None
 
 
 def get_children(db, parent_id):
@@ -193,6 +203,122 @@ def get_note(db, parent_id, note_id):
     return result
 
 
+def staff_campuses(db, staff_id):
+    campuses = [row[0] for row in db.execute("""SELECT campus_id
+        FROM campus_user_assoc WHERE user_id = ? AND role = 'attendance_staff'
+        ORDER BY campus_id""", (staff_id,))]
+    if not campuses:
+        raise APIError(403, "This demo account is not assigned to a school.")
+    return campuses
+
+
+def get_staff_overview(db, staff_id, query):
+    campuses = staff_campuses(db, staff_id)
+    marks = ",".join("?" for _ in campuses)
+    values = list(campuses)
+    where = [f"s.campus_id IN ({marks})"]
+    search = query.get("q", [""])[0].strip()
+    if len(search) > 100:
+        raise APIError(400, "Student search must be 100 characters or fewer.")
+    if search:
+        where.append("instr(lower(s.student_fname || ' ' || s.student_lname), lower(?)) > 0")
+        values.append(search)
+    dates = {}
+    for key, op in (("start_date", ">="), ("end_date", "<=")):
+        value = query.get(key, [""])[0]
+        if value:
+            try:
+                parsed = date.fromisoformat(value)
+                if parsed.isoformat() != value:
+                    raise ValueError
+            except ValueError:
+                raise APIError(400, "Use a valid date in YYYY-MM-DD format.") from None
+            dates[key] = value
+            where.append(f"a.absence_date {op} ?")
+            values.append(value)
+    if dates.get("start_date", "") > dates.get("end_date", "9999-12-31"):
+        raise APIError(400, "The start date must be on or before the end date.")
+    attendance_status = query.get("attendance_status", [""])[0]
+    if attendance_status:
+        if attendance_status not in STATUSES:
+            raise APIError(400, "Choose a valid attendance status.")
+        where.append("a.status = ?")
+        values.append(attendance_status)
+    review_status = query.get("review_status", [""])[0]
+    review_statuses = {"pending", "approved", "rejected", "needs_correction", "accepted"}
+    if review_status:
+        if review_status not in review_statuses:
+            raise APIError(400, "Choose a valid note review status.")
+        status_values = ["approved", "accepted"] if review_status == "approved" else [review_status]
+        review_marks = ",".join("?" for _ in status_values)
+        where.append("EXISTS (SELECT 1 FROM absence_note_assoc l JOIN note_metadata m "
+                     "ON m.note_id = l.note_id WHERE l.absence_id = a.absence_id "
+                     f"AND m.review_status IN ({review_marks}))")
+        values.extend(status_values)
+    students = [dict(row) for row in db.execute(f"""SELECT s.student_id,
+        s.student_fname, s.student_lname, s.grade, c.campus_name
+        FROM students s JOIN campus c ON c.campus_id = s.campus_id
+        WHERE s.campus_id IN ({marks}) AND (? = '' OR instr(lower(
+          s.student_fname || ' ' || s.student_lname), lower(?)) > 0)
+        ORDER BY s.student_lname, s.student_fname""", [*campuses, search, search])]
+    absences = [dict(row) for row in db.execute(f"""SELECT a.absence_id,
+        a.absence_date, a.status, s.student_id, s.student_fname, s.student_lname,
+        s.grade, c.campus_name FROM absences a
+        JOIN students s ON s.student_id = a.student_id
+        JOIN campus c ON c.campus_id = s.campus_id
+        WHERE {' AND '.join(where)} ORDER BY a.absence_date DESC, a.absence_id DESC""", values)]
+    for record in absences:
+        record["notes"] = [dict(row) for row in db.execute("""SELECT n.note_id,
+            m.note_type, m.review_status, m.submitted_at
+            FROM absence_note_assoc link JOIN notes n ON n.note_id = link.note_id
+            JOIN note_metadata m ON m.note_id = n.note_id
+            WHERE link.absence_id = ? ORDER BY n.note_id DESC""", (record["absence_id"],))]
+        if review_status:
+            matched_statuses = {"approved", "accepted"} if review_status == "approved" else {review_status}
+            record["notes"] = [note for note in record["notes"]
+                               if note["review_status"] in matched_statuses]
+    review_counts = {}
+    for record in absences:
+        for note in record["notes"]:
+            review_counts[note["review_status"]] = review_counts.get(note["review_status"], 0) + 1
+    campus_names = [row[0] for row in db.execute(
+        f"SELECT campus_name FROM campus WHERE campus_id IN ({marks}) ORDER BY campus_name", campuses)]
+    return {"campus_names": campus_names, "students": students, "absences": absences,
+            "summary": {"student_count": len(students), "absence_count": len(absences),
+                        "review_counts": review_counts}}
+
+
+def get_staff_note(db, staff_id, note_id, include_blob=False):
+    campuses = staff_campuses(db, staff_id)
+    marks = ",".join("?" for _ in campuses)
+    blob = ", n.note" if include_blob else ""
+    row = db.execute(f"""SELECT n.note_id, n.campus_id, m.note_type,
+        m.review_status, m.submitted_at, m.filename, m.mime_type{blob},
+        s.student_id, s.student_fname, s.student_lname, s.grade
+        FROM notes n JOIN note_metadata m ON m.note_id = n.note_id
+        JOIN absence_note_assoc link ON link.note_id = n.note_id
+        JOIN absences a ON a.absence_id = link.absence_id
+        JOIN students s ON s.student_id = a.student_id AND s.campus_id = n.campus_id
+        WHERE n.note_id = ? AND n.campus_id IN ({marks}) LIMIT 1""",
+        [note_id, *campuses]).fetchone()
+    if row is None:
+        raise APIError(404, "Note not found.")
+    result = dict(row)
+    result["absence_records"] = [dict(record) for record in db.execute("""SELECT
+        a.absence_id, a.absence_date, a.status FROM absence_note_assoc link
+        JOIN absences a ON a.absence_id = link.absence_id
+        WHERE link.note_id = ? AND a.student_id = ? ORDER BY a.absence_date""",
+        (note_id, result["student_id"]))]
+    result["claimed_dates"] = [record[0] for record in db.execute("""SELECT claimed_date
+        FROM note_claimed_dates WHERE note_id = ? ORDER BY claimed_date""", (note_id,))]
+    result["review_history"] = [dict(record) for record in db.execute("""SELECT
+        h.review_status, h.comment, h.reviewed_at,
+        u.user_fname AS reviewer_fname, u.user_lname AS reviewer_lname
+        FROM note_review_history h JOIN users u ON u.user_id = h.reviewer_user_id
+        WHERE h.note_id = ? ORDER BY h.review_id DESC""", (note_id,))]
+    return result
+
+
 class PortalServer(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -203,7 +329,7 @@ class PortalServer(ThreadingHTTPServer):
 
 
 class PortalHandler(BaseHTTPRequestHandler):
-    server_version = "Task4Demo"
+    server_version = "SchoolNoteDemo"
 
     def respond(self, code, data, content_type="application/json; charset=utf-8", extra=None):
         if isinstance(data, (dict, list)):
@@ -238,10 +364,18 @@ class PortalHandler(BaseHTTPRequestHandler):
 
     def require_parent(self, db):
         parent = session_parent(self.headers.get("Cookie"), self.server.secret)
-        if parent is None or not db.execute(
-                "SELECT 1 FROM users WHERE user_id = ?", (parent,)).fetchone():
+        if parent is None or not db.execute("""SELECT 1 FROM campus_user_assoc
+                WHERE user_id = ? AND role = 'parent'""", (parent,)).fetchone():
             raise APIError(401, "Choose a demo account to continue.")
         return parent
+
+    def require_staff(self, db):
+        staff = session_staff(self.headers.get("Cookie"), self.server.secret)
+        if staff is None or not db.execute("""SELECT 1 FROM campus_user_assoc
+                WHERE user_id = ? AND role = 'attendance_staff'""", (staff,)).fetchone():
+            raise APIError(401, "Choose an attendance staff demo account to continue.")
+        staff_campuses(db, staff)
+        return staff
 
     def do_GET(self):
         try:
@@ -260,13 +394,46 @@ class PortalHandler(BaseHTTPRequestHandler):
                 raise APIError(404, "Page not found.")
             with connect(self.server.db_path) as db:
                 if path == "/api/session":
-                    parent_id = session_parent(self.headers.get("Cookie"), self.server.secret)
-                    parent = db.execute("""SELECT user_id, user_fname, user_lname
-                        FROM users WHERE user_id = ?""", (parent_id,)).fetchone()
-                    accounts = [dict(r) for r in db.execute("""SELECT user_id,
-                        user_fname, user_lname FROM users ORDER BY user_id""")]
+                    identity = session_identity(self.headers.get("Cookie"), self.server.secret)
+                    parent = staff = None
+                    if identity and identity[1] == "parent" and db.execute(
+                            "SELECT 1 FROM campus_user_assoc WHERE user_id = ? AND role = 'parent'",
+                            (identity[0],)).fetchone():
+                        parent = db.execute("""SELECT user_id, user_fname, user_lname
+                            FROM users WHERE user_id = ?""", (identity[0],)).fetchone()
+                    elif identity and identity[1] == "attendance_staff" and db.execute(
+                            "SELECT 1 FROM campus_user_assoc WHERE user_id = ? AND role = 'attendance_staff'",
+                            (identity[0],)).fetchone():
+                        staff = db.execute("""SELECT user_id, user_fname, user_lname
+                            FROM users WHERE user_id = ?""", (identity[0],)).fetchone()
+                    accounts = [dict(r) for r in db.execute("""SELECT DISTINCT u.user_id,
+                        u.user_fname, u.user_lname FROM users u JOIN campus_user_assoc a
+                        ON a.user_id = u.user_id WHERE a.role = 'parent' ORDER BY u.user_id""")]
+                    staff_accounts = [dict(r) for r in db.execute("""SELECT DISTINCT u.user_id,
+                        u.user_fname, u.user_lname FROM users u JOIN campus_user_assoc a
+                        ON a.user_id = u.user_id WHERE a.role = 'attendance_staff' ORDER BY u.user_id""")]
                     return self.respond(200, {"parent": dict(parent) if parent else None,
-                                             "demo_accounts": accounts, "demo": True})
+                        "staff": dict(staff) if staff else None, "role": identity[1] if identity else None,
+                        "demo_accounts": accounts, "demo_staff_accounts": staff_accounts, "demo": True})
+                if path.startswith("/api/staff/"):
+                    staff_id = self.require_staff(db)
+                    if path == "/api/staff/overview":
+                        return self.respond(200, get_staff_overview(db, staff_id, query))
+                    match = re.fullmatch(r"/api/staff/notes/([0-9]+)(/file)?", path)
+                    if match:
+                        note = get_staff_note(db, staff_id, int(match[1]), include_blob=True)
+                        content = bytes(note.pop("note"))
+                        if match[2]:
+                            safe_name = re.sub(r"[^a-zA-Z0-9_.-]", "_", note["filename"])[-100:]
+                            view = query.get("view", [""])[0] == "1"
+                            disposition = "inline" if view else "attachment"
+                            return self.respond(200, content, note["mime_type"], {
+                                "Content-Disposition": f'{disposition}; filename="{safe_name or "note"}"'})
+                        note["preview_text"] = content.decode("utf-8", errors="replace") \
+                            if note["mime_type"] == "text/plain" else None
+                        note.pop("campus_id", None)
+                        return self.respond(200, {"note": note})
+                    raise APIError(404, "Page not found.")
                 parent = self.require_parent(db)
                 if path == "/api/children":
                     return self.respond(200, {"children": get_children(db, parent)})
@@ -296,7 +463,8 @@ class PortalHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             self.validate_local_request(mutation=True)
-            if self.path not in ("/api/demo/login", "/api/logout"):
+            review_match = re.fullmatch(r"/api/staff/notes/([0-9]+)/review", self.path)
+            if self.path not in ("/api/demo/login", "/api/logout") and not review_match:
                 raise APIError(404, "Page not found.")
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -310,17 +478,51 @@ class PortalHandler(BaseHTTPRequestHandler):
                     "Set-Cookie": f"{COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
             if self.headers.get_content_type() != "application/json":
                 raise APIError(415, "Send a JSON request.")
+            if review_match:
+                try:
+                    payload = json.loads(self.rfile.read(length))
+                    review_status = payload["review_status"]
+                    comment = payload["comment"].strip()
+                    note_id = int(review_match[1])
+                    if not isinstance(review_status, str) or not isinstance(comment, str):
+                        raise ValueError
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    raise APIError(400, "Choose a review decision and enter a comment.") from None
+                if review_status not in {"approved", "rejected", "needs_correction"}:
+                    raise APIError(400, "Choose Approve, Reject, or Needs Correction.")
+                if not comment or len(comment) > 1000:
+                    raise APIError(400, "A comment of 1–1000 characters is required.")
+                with connect(self.server.db_path) as db:
+                    staff_id = self.require_staff(db)
+                    db.execute("BEGIN IMMEDIATE")
+                    note = get_staff_note(db, staff_id, note_id)
+                    current = note["review_status"]
+                    if current in {"approved", "accepted", "rejected"}:
+                        raise APIError(409, "Approved and Rejected notes are terminal.")
+                    reviewed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                    db.execute("UPDATE note_metadata SET review_status = ? WHERE note_id = ?",
+                               (review_status, note_id))
+                    db.execute("""INSERT INTO note_review_history
+                        (note_id, reviewer_user_id, review_status, comment, reviewed_at)
+                        VALUES (?, ?, ?, ?, ?)""",
+                        (note_id, staff_id, review_status, comment, reviewed_at))
+                    return self.respond(200, {"ok": True, "review_status": review_status,
+                        "comment": comment, "reviewed_at": reviewed_at})
             try:
                 payload = json.loads(self.rfile.read(length))
                 parent = payload["user_id"]
+                role = payload.get("role", "parent")
                 if type(parent) is not int:
+                    raise ValueError
+                if role not in {"parent", "attendance_staff"}:
                     raise ValueError
             except (ValueError, KeyError, TypeError):
                 raise APIError(400, "Choose a valid demo account.") from None
             with connect(self.server.db_path) as db:
-                if not db.execute("SELECT 1 FROM users WHERE user_id = ?", (parent,)).fetchone():
+                if not db.execute("""SELECT 1 FROM campus_user_assoc
+                        WHERE user_id = ? AND role = ?""", (parent, role)).fetchone():
                     raise APIError(400, "Choose a valid demo account.")
-            token = session_token(parent, self.server.secret)
+            token = session_token(parent, self.server.secret, role)
             self.respond(200, {"ok": True}, extra={"Set-Cookie":
                 f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_SECONDS}"})
         except APIError as exc:
@@ -332,17 +534,18 @@ class PortalHandler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--db", help="Demo SQLite path; accepts a new file or an exact empty project scaffold.")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("Port must be between 1 and 65535.")
-    db_path = ROOT / "data" / DEMO_FILENAME
+    db_path = Path(args.db) if args.db else ROOT / "data" / DEMO_FILENAME
     initialize_demo(db_path)
     try:
         server = PortalServer(("127.0.0.1", args.port), db_path)
     except OSError as exc:
         parser.exit(1, f"Cannot start the demo: {exc}\nTry: python3 server.py --port 8001\n")
-    print(f"\nTask 4 • Parent portal\nOpen http://127.0.0.1:{args.port}\n"
-          "Fictional classroom demo only. Press Ctrl+C to stop.\n", flush=True)
+    print(f"\nSchoolNote • Parent and attendance staff demo\nOpen http://127.0.0.1:{args.port}\n"
+          f"Demo database: {db_path}\nFictional classroom demo only. Press Ctrl+C to stop.\n", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
