@@ -11,7 +11,7 @@ Tu responsabilidad en el plan es **“Develop the interface that allows parents 
 - Distingue el estado de la ausencia del estado de revisión de la nota.
 - Permite cambiar entre dos familias ficticias para comprobar la separación de registros.
 
-La creación de notas y el escaneo son la tarea 2 de Tavish. La vista independiente de asistencia escolar de la tarea 5 está incluida en este prototipo; usa cuentas y datos ficticios hasta que el grupo integre autenticación y servicios reales.
+La creación de notas y la subida de escaneos son la tarea 2 de Tavish, disponible en **Submit a note** dentro del portal de padres. La vista independiente de asistencia escolar de la tarea 5 está incluida en este prototipo; usa cuentas y datos ficticios hasta que el grupo integre autenticación y servicios reales.
 
 ## 1A. Vista escolar de Task 5
 
@@ -99,6 +99,6 @@ Puedes mostrarlo en este orden: abrir Maria → elegir Noah → filtrar October 
 
 ## 7. Alcance de esta entrega
 
-Es un prototipo local de las tareas 4 y 5. No contiene escáner, envío de notas, autenticación real ni integración con la base de datos del grupo. La vista escolar registra decisiones de revisión en su base ficticia, pero no modifica el estado de asistencia. Los PDFs e imágenes tienen una ruta de visualización y descarga preparada; los documentos de muestra son texto. La integración con archivos subidos por el grupo se debe comprobar cuando exista esa función.
+Es un prototipo local de las tareas 2, 4 y 5. No contiene autenticación real ni integración con la base de datos del grupo. Los padres pueden enviar notas con una plantilla o subir un PDF, PNG o JPEG, pero no hay reconocimiento de texto ni captura con la cámara del teléfono. La vista escolar registra decisiones de revisión en su base ficticia, pero no modifica el estado de asistencia. Los documentos de muestra son texto; los archivos subidos solo se han comprobado en Chrome de escritorio.
 
 El servidor solo escucha en tu propio equipo. No lo publiques ni lo uses con datos reales de estudiantes. Para reiniciar los ejemplos, detén el programa y elimina únicamente su archivo de demostración `data/schoolnote_demo.sqlite3`; se vuelve a crear en el siguiente inicio.

@@ -62,9 +62,10 @@ function clearFilters() {
 }
 function setView() {
   const route = location.hash.slice(1);
-  state.view = ["dashboard", "absences", "notes", "guide"].includes(route) ? route : "dashboard";
+  state.view = ["dashboard", "submit", "absences", "notes", "guide"].includes(route) ? route : "dashboard";
   const titles = {
     dashboard: ["Overview", "A clearer view of their school days.", "Check absence records, follow note reviews, and find what you need."],
+    submit: ["Submit a note", "Tell the school about an absence.", "Fill in a template or upload a scan of a paper note."],
     absences: ["Absence history", "Every missed day, in one place.", "Find an absence by child, date, or the school's attendance status."],
     notes: ["Submitted notes", "Their documents. Easy to find.", "Review submitted notes and the dates they cover. Each document appears once."],
     guide: ["Portal guide", "Know what you're looking at.", "A quick guide to your family's absence records and notes."]
@@ -74,8 +75,9 @@ function setView() {
   $("page-title").textContent = title;
   $("page-description").textContent = description;
   $("children-section").hidden = state.view !== "dashboard";
-  $("record-area").hidden = state.view === "guide";
+  $("record-area").hidden = state.view === "guide" || state.view === "submit";
   $("guide").hidden = state.view !== "guide";
+  $("submit").hidden = state.view !== "submit";
   document.querySelectorAll("[data-view]").forEach((link) => {
     const active = link.dataset.view === state.view;
     link.classList.toggle("active", active);
@@ -174,7 +176,11 @@ function render() {
         });
       } else {
         linked.append(el("span", "subtle", "No note attached"));
-        actionWrap.append(el("span", "subtle", "—"));
+        const submit = el("button", "view-button", "Submit note ↗");
+        submit.type = "button";
+        submit.setAttribute("aria-label", "Submit a note for " + fullName(record) + " on " + day(record.absence_date));
+        submit.addEventListener("click", () => startNoteFor(record));
+        actionWrap.append(submit);
       }
       actions.append(actionWrap);
       tr.append(attendance, linked, actions);
@@ -218,6 +224,117 @@ async function refresh() {
   } finally {
     if (!signal.aborted) document.querySelector(".records-panel").setAttribute("aria-busy", "false");
   }
+}
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+function submitMethod() {
+  return document.querySelector('input[name="submit-method"]:checked').value;
+}
+function updateSubmitFields() {
+  const scan = submitMethod() === "scan";
+  const doctor = $("submit-type").value === "doctor";
+  $("submit-template-fields").hidden = scan;
+  $("submit-scan-fields").hidden = !scan;
+  $("submit-clinic-field").hidden = !doctor;
+  $("submit-signer-label").textContent = doctor ? "Doctor or provider name" : "Parent or guardian name";
+}
+function defaultSigner() {
+  $("submit-signer").value = $("submit-type").value === "parent" && state.parent ? fullName(state.parent) : "";
+}
+function showSubmitError(message) {
+  $("submit-error").textContent = message || "";
+  $("submit-error").hidden = !message;
+  if (message) $("submit-error").focus();
+}
+function showSubmitSuccess(note) {
+  const box = $("submit-success");
+  const details = "Linked to " + dateList(note.linked_dates) + ". Review status: Pending.";
+  const link = el("a", "text-button", "View submitted notes");
+  link.href = "#notes";
+  box.replaceChildren(el("strong", "", "Note " + note.note_id + " submitted."), el("p", "", details));
+  if (note.unmatched_dates.length) {
+    box.append(el("p", "", "The school has no absence recorded on " + dateList(note.unmatched_dates) + ". Staff will see this when they review the note."));
+  }
+  box.append(link);
+  box.hidden = false;
+  // The message sits above the form, so bring it into view after a long scroll.
+  box.focus();
+}
+function resetSubmitForm() {
+  $("submit-form").reset();
+  showSubmitError("");
+  $("submit-success").hidden = true;
+  updateSubmitFields();
+  defaultSigner();
+}
+function startNoteFor(absence) {
+  resetSubmitForm();
+  $("submit-student").value = String(absence.student_id);
+  $("submit-start").value = absence.absence_date;
+  $("submit-end").value = absence.absence_date;
+  location.hash = "#submit";
+}
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(",")[1] || "");
+    reader.onerror = () => reject(new Error("The file could not be read. Choose it again."));
+    reader.readAsDataURL(file);
+  });
+}
+function submissionProblem() {
+  const start = $("submit-start").value;
+  const end = $("submit-end").value;
+  if (!$("submit-student").value) return "Choose a child.";
+  if (!start || !end) return "Enter the first and last day missed.";
+  if (start > end) return "The first day missed must be on or before the last day missed.";
+  if (submitMethod() === "scan") {
+    const file = $("submit-file").files[0];
+    if (!file) return "Choose a PDF, PNG, or JPEG file.";
+    if (file.size > MAX_UPLOAD_BYTES) return "The file must be 5 MB or smaller.";
+    return "";
+  }
+  const doctor = $("submit-type").value === "doctor";
+  if (!$("submit-signer").value.trim()) return doctor ? "Enter the doctor or provider name." : "Enter the parent or guardian name.";
+  if (doctor && !$("submit-clinic").value.trim()) return "Enter the clinic name.";
+  if (!$("submit-reason").value.trim()) return "Enter the reason for the absence.";
+  return "";
+}
+async function submitNote(event) {
+  event.preventDefault();
+  $("submit-success").hidden = true;
+  const problem = submissionProblem();
+  showSubmitError(problem);
+  if (problem) return;
+  $("submit-button").disabled = true;
+  try {
+    const method = submitMethod();
+    const payload = {
+      method,
+      student_id: Number($("submit-student").value),
+      note_type: $("submit-type").value,
+      start_date: $("submit-start").value,
+      end_date: $("submit-end").value
+    };
+    if (method === "scan") {
+      const file = $("submit-file").files[0];
+      payload.filename = file.name;
+      payload.file_data = await fileToBase64(file);
+    } else {
+      payload.signer = $("submit-signer").value;
+      payload.clinic = $("submit-clinic").value;
+      payload.reason = $("submit-reason").value;
+    }
+    const { note } = await api("/api/notes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    resetSubmitForm();
+    showSubmitSuccess(note);
+    await refresh();
+  } catch (error) {
+    showSubmitError(error.message);
+  } finally { $("submit-button").disabled = false; }
 }
 function renderStaffStudents() {
   const data = state.staffData || { students: [], absences: [] };
@@ -424,6 +541,8 @@ async function startPortal(session) {
   $("profile-name").textContent = fullName(state.parent);
   $("profile-avatar").textContent = initials(state.parent);
   $("student").replaceChildren(new Option("All children", ""), ...children.map((c) => new Option(fullName(c), c.student_id)));
+  $("submit-student").replaceChildren(new Option("Choose a child", ""), ...children.map((c) => new Option(fullName(c), c.student_id)));
+  resetSubmitForm();
   clearFilters();
   $("login").hidden = true;
   $("portal").hidden = false;
@@ -555,6 +674,9 @@ $("search").addEventListener("input", () => { clearTimeout(searchTimer); searchT
 $("sort").addEventListener("change", render);
 for (const id of ["reset-filters", "empty-reset"]) $(id).addEventListener("click", () => { clearTimeout(searchTimer); clearFilters(); refresh(); });
 $("all-children").addEventListener("click", () => { $("student").value = ""; refresh(); });
+$("submit-form").addEventListener("submit", submitNote);
+document.querySelectorAll('input[name="submit-method"]').forEach((radio) => radio.addEventListener("change", updateSubmitFields));
+$("submit-type").addEventListener("change", () => { updateSubmitFields(); defaultSigner(); });
 $("close-note").addEventListener("click", () => $("note-dialog").close());
 $("note-dialog").addEventListener("click", (event) => {
   const r = $("note-dialog").getBoundingClientRect();

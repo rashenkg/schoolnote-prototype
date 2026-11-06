@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SchoolNote Tasks 4 and 5: local classroom demo, Python standard library only.
+"""SchoolNote Tasks 2, 4 and 5: local classroom demo, Python standard library only.
 
 Run: python3 server.py
 This server deliberately binds ONLY to 127.0.0.1. Demo account selection is
@@ -14,7 +14,7 @@ import re
 import secrets
 import sqlite3
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -26,6 +26,16 @@ COOKIE = "schoolnote_demo_session"
 STATUSES = {"excused", "pending", "unexcused"}
 SESSION_SECONDS = 8 * 60 * 60
 MAX_BODY = 2048
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+# Base64 grows a file by a third; the rest leaves room for the other JSON fields.
+MAX_SUBMISSION_BODY = MAX_UPLOAD_BYTES * 4 // 3 + 8192
+MAX_NOTE_RANGE_DAYS = 31
+# The type comes from the file's first bytes, never its name or the browser.
+UPLOAD_TYPES = (
+    (b"%PDF-", "application/pdf", ".pdf"),
+    (b"\x89PNG\r\n\x1a\n", "image/png", ".png"),
+    (b"\xff\xd8\xff", "image/jpeg", ".jpg"),
+)
 
 
 class APIError(Exception):
@@ -201,6 +211,142 @@ def get_note(db, parent_id, note_id):
         WHERE link.note_id = ? AND a.student_id = ? ORDER BY a.absence_date
     """, (note_id, result["student_id"]))]
     return result
+
+
+def text_field(payload, key, label, limit):
+    value = payload.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise APIError(400, f"Enter {label}.")
+    value = value.strip()
+    if len(value) > limit:
+        raise APIError(400, f"{label.capitalize()} must be {limit} characters or fewer.")
+    return value
+
+
+def single_line_field(payload, key, label, limit):
+    # Collapsing line breaks stops a name from faking extra lines in the note.
+    return " ".join(text_field(payload, key, label, limit).split())
+
+
+def submission_dates(payload):
+    """Return each school weekday from start_date to end_date, inclusive."""
+    try:
+        start, end = date.fromisoformat(payload["start_date"]), date.fromisoformat(payload["end_date"])
+        if start.isoformat() != payload["start_date"] or end.isoformat() != payload["end_date"]:
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        raise APIError(400, "Use valid start and end dates in YYYY-MM-DD format.") from None
+    if start > end:
+        raise APIError(400, "The start date must be on or before the end date.")
+    span = (end - start).days + 1
+    if span > MAX_NOTE_RANGE_DAYS:
+        raise APIError(400, f"A note can cover at most {MAX_NOTE_RANGE_DAYS} days.")
+    days = [start + timedelta(days=offset) for offset in range(span)]
+    weekdays = [day.isoformat() for day in days if day.weekday() < 5]
+    if not weekdays:
+        raise APIError(400, "Choose at least one school weekday.")
+    return weekdays
+
+
+def template_note(payload, note_type, student, parent, dates, submitted_at):
+    """Generate the note text on the server so its layout cannot be altered."""
+    reason = text_field(payload, "reason", "the reason", 1000)
+    signer = single_line_field(payload, "signer", "the signer's name", 100)
+    lines = [
+        "SCHOOLNOTE ABSENCE NOTE",
+        "Classroom demo. Use fictional information only.",
+        "",
+        f"Student: {student['student_fname']} {student['student_lname']}",
+        f"Grade: {student['grade']}",
+        f"Absence date(s): {', '.join(dates)}",
+        f"Category: {note_type.title()} note",
+        "",
+        "Reason:",
+        reason,
+        "",
+    ]
+    if note_type == "doctor":
+        clinic = single_line_field(payload, "clinic", "the clinic name", 100)
+        lines += [f"Provider: {signer}", f"Clinic: {clinic}",
+                  "Provider identity has not been verified by SchoolNote."]
+    else:
+        lines.append(f"Signed by parent or guardian: {signer}")
+    lines += [f"Submitted by: {parent['user_fname']} {parent['user_lname']}",
+              f"Submitted on: {submitted_at}", ""]
+    return "\n".join(lines).encode("utf-8"), f"{note_type}_note_{dates[0]}.txt", "text/plain"
+
+
+def uploaded_note(payload):
+    file_data, filename = payload.get("file_data"), payload.get("filename")
+    if not isinstance(file_data, str) or not isinstance(filename, str):
+        raise APIError(400, "Choose a PDF, PNG, or JPEG file.")
+    try:
+        content = base64.b64decode(file_data, validate=True)
+    except ValueError:
+        raise APIError(400, "The file could not be read. Choose it again.") from None
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise APIError(413, "The file must be 5 MB or smaller.")
+    for signature, mime_type, extension in UPLOAD_TYPES:
+        if content.startswith(signature):
+            stem = Path(filename.replace("\\", "/")).stem
+            safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", stem).strip("_")[:80]
+            return content, (safe_stem or "scanned_note") + extension, mime_type
+    raise APIError(400, "Choose a PDF, PNG, or JPEG file.")
+
+
+def create_note(db, parent_id, payload):
+    """Save one note, its claimed dates, and its links to school absence records."""
+    student_id = payload.get("student_id")
+    if type(student_id) is not int:
+        raise APIError(400, "Choose a child.")
+    student = db.execute("""SELECT s.student_id, s.campus_id, s.student_fname,
+        s.student_lname, s.grade FROM students s
+        JOIN parent_student_assoc p ON p.student_id = s.student_id
+        WHERE s.student_id = ? AND p.parent_user_id = ?""", (student_id, parent_id)).fetchone()
+    if student is None:
+        raise APIError(404, "Student not found.")
+    note_type = payload.get("note_type")
+    if note_type not in ("parent", "doctor"):
+        raise APIError(400, "Choose a parent or doctor note.")
+    dates = submission_dates(payload)
+    # submitted_at stays a plain date: the frontend displays it as YYYY-MM-DD.
+    submitted_at = date.today().isoformat()
+    method = payload.get("method")
+    if method == "template":
+        parent = db.execute("SELECT user_fname, user_lname FROM users WHERE user_id = ?",
+                            (parent_id,)).fetchone()
+        content, filename, mime_type = template_note(
+            payload, note_type, student, parent, dates, submitted_at)
+    elif method == "scan":
+        content, filename, mime_type = uploaded_note(payload)
+    else:
+        raise APIError(400, "Choose a template or an uploaded scan.")
+
+    db.execute("BEGIN IMMEDIATE")
+    marks = ",".join("?" for _ in dates)
+    absences = db.execute(f"""SELECT absence_id, absence_date FROM absences
+        WHERE student_id = ? AND absence_date IN ({marks}) ORDER BY absence_date""",
+        [student_id, *dates]).fetchall()
+    # Every note view reaches notes through a linked absence, so a note with no
+    # link would be invisible. Attendance records belong to the school, so this
+    # route refuses the note instead of creating absences.
+    if not absences:
+        raise APIError(409, "The school has no absence on record for this child on those dates. "
+                            "Check the dates or contact the attendance office.")
+    note_id = db.execute("INSERT INTO notes (user_id, campus_id, note) VALUES (?, ?, ?)",
+                         (parent_id, student["campus_id"], content)).lastrowid
+    db.execute("""INSERT INTO note_metadata
+        (note_id, note_type, review_status, submitted_at, filename, mime_type)
+        VALUES (?, ?, 'pending', ?, ?, ?)""", (note_id, note_type, submitted_at, filename, mime_type))
+    db.executemany("INSERT INTO note_claimed_dates (note_id, claimed_date) VALUES (?, ?)",
+                   [(note_id, day) for day in dates])
+    db.executemany("INSERT INTO absence_note_assoc (absence_id, note_id) VALUES (?, ?)",
+                   [(absence["absence_id"], note_id) for absence in absences])
+    linked = [absence["absence_date"] for absence in absences]
+    return {"note_id": note_id, "note_type": note_type, "review_status": "pending",
+            "submitted_at": submitted_at, "filename": filename, "mime_type": mime_type,
+            "claimed_dates": dates, "linked_dates": linked,
+            "unmatched_dates": [day for day in dates if day not in linked]}
 
 
 def staff_campuses(db, staff_id):
@@ -460,17 +606,35 @@ class PortalHandler(BaseHTTPRequestHandler):
         except (OSError, sqlite3.Error):
             self.respond(500, {"error": "Could not read the demo. Check the Terminal and try again."})
 
+    def submit_note(self, length):
+        try:
+            with connect(self.server.db_path) as db:
+                # Check the session before reading a body of up to several MB.
+                parent = self.require_parent(db)
+                try:
+                    payload = json.loads(self.rfile.read(length))
+                except ValueError:
+                    raise APIError(400, "Send a valid note submission.") from None
+                if not isinstance(payload, dict):
+                    raise APIError(400, "Send a valid note submission.")
+                note = create_note(db, parent, payload)
+        except sqlite3.Error:
+            raise APIError(500, "Could not save the note. Please try again.") from None
+        # Respond after the with block so success is only reported once committed.
+        self.respond(201, {"note": note})
+
     def do_POST(self):
         try:
             self.validate_local_request(mutation=True)
             review_match = re.fullmatch(r"/api/staff/notes/([0-9]+)/review", self.path)
-            if self.path not in ("/api/demo/login", "/api/logout") and not review_match:
+            if self.path not in ("/api/demo/login", "/api/logout", "/api/notes") and not review_match:
                 raise APIError(404, "Page not found.")
             try:
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 raise APIError(400, "Invalid request.") from None
-            if length < 0 or length > MAX_BODY:
+            limit = MAX_SUBMISSION_BODY if self.path == "/api/notes" else MAX_BODY
+            if length < 0 or length > limit:
                 raise APIError(413, "Request is too large.")
             if self.path == "/api/logout":
                 self.rfile.read(length)
@@ -478,6 +642,8 @@ class PortalHandler(BaseHTTPRequestHandler):
                     "Set-Cookie": f"{COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
             if self.headers.get_content_type() != "application/json":
                 raise APIError(415, "Send a JSON request.")
+            if self.path == "/api/notes":
+                return self.submit_note(length)
             if review_match:
                 try:
                     payload = json.loads(self.rfile.read(length))
