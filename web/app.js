@@ -2,7 +2,7 @@
 
 // All data comes from the Python API. No student records are hard-coded here.
 const $ = (id) => document.getElementById(id);
-const state = { parent: null, staff: null, children: [], absences: [], notes: [], staffData: null, view: "dashboard" };
+const state = { parent: null, staff: null, children: [], absences: [], notes: [], staffData: null, view: "absences" };
 const attendanceLabels = { excused: "Excused", pending: "Pending review", unexcused: "Unexcused" };
 const reviewLabels = { accepted: "Approved", pending: "Pending", approved: "Approved", rejected: "Rejected", needs_correction: "Needs Correction" };
 let loadController;
@@ -44,7 +44,7 @@ async function api(path, options = {}) {
   const response = await fetch(path, { credentials: "same-origin", ...options });
   const data = await response.json();
   if (!response.ok) {
-    if (response.status === 401) {
+    if (response.status === 401) {F
       loadController?.abort();
       if ($("note-dialog").open) $("note-dialog").close();
       if ($("staff-review-dialog").open) $("staff-review-dialog").close();
@@ -62,19 +62,14 @@ function clearFilters() {
 }
 function setView() {
   const route = location.hash.slice(1);
-  state.view = ["dashboard", "submit", "absences", "notes", "guide"].includes(route) ? route : "dashboard";
+  state.view = ["submit", "absences", "notes", "guide"].includes(route) ? route : "absences";
   const titles = {
-    dashboard: ["Overview", "A clearer view of their school days.", "Check absence records, follow note reviews, and find what you need."],
-    submit: ["Submit a note", "Tell the school about an absence.", "Fill in a template or upload a scan of a paper note."],
-    absences: ["Absence history", "Every missed day, in one place.", "Find an absence by child, date, or the school's attendance status."],
-    notes: ["Submitted notes", "Their documents. Easy to find.", "Review submitted notes and the dates they cover. Each document appears once."],
-    guide: ["Portal guide", "Know what you're looking at.", "A quick guide to your family's absence records and notes."]
-  };
-  const [breadcrumb, title, description] = titles[state.view];
-  $("breadcrumb").textContent = breadcrumb;
-  $("page-title").textContent = title;
-  $("page-description").textContent = description;
-  $("children-section").hidden = state.view !== "dashboard";
+  submit: "Submit a note",
+  absences: "Absence history",
+  notes: "Submitted notes",
+  guide: "Portal guide"
+};
+$("breadcrumb").textContent = titles[state.view];
   $("record-area").hidden = state.view === "guide" || state.view === "submit";
   $("guide").hidden = state.view !== "guide";
   $("submit").hidden = state.view !== "submit";
@@ -85,23 +80,6 @@ function setView() {
     else link.removeAttribute("aria-current");
   });
   render();
-}
-function renderChildren() {
-  const selected = $("student").value;
-  $("children").replaceChildren(...state.children.map((child) => {
-    const button = el("button", "child-card" + (selected === String(child.student_id) ? " selected" : ""));
-    button.type = "button";
-    button.setAttribute("aria-pressed", String(selected === String(child.student_id)));
-    button.append(el("span", "avatar", initials(child)));
-    const text = el("span");
-    text.append(el("strong", "", fullName(child)), el("small", "", "Grade " + child.grade + " · " + child.campus_name));
-    button.append(text, el("span", "child-arrow", "↗"));
-    button.addEventListener("click", () => {
-      $("student").value = String(child.student_id);
-      refresh();
-    });
-    return button;
-  }));
 }
 function renderSummary() {
   const counts = [
@@ -136,7 +114,6 @@ function viewButton(note) {
   return button;
 }
 function render() {
-  renderChildren();
   renderSummary();
   const isNotes = state.view === "notes";
   const records = [...(isNotes ? state.notes : state.absences)];
@@ -196,10 +173,9 @@ async function refresh() {
   loadController = new AbortController();
   const signal = loadController.signal;
   const query = new URLSearchParams();
-  for (const [key, id] of [["student_id", "student"], ["start_date", "start-date"], ["end_date", "end-date"], ["status", "status"], ["q", "search"]]) {
+  for (const [key, id] of [["start_date", "start-date"], ["end_date", "end-date"], ["status", "status"], ["q", "search"]]) {
     if ($(id).value) query.set(key, $(id).value);
   }
-  renderChildren();
   if ($("start-date").value && $("end-date").value && $("start-date").value > $("end-date").value) {
     document.querySelector(".records-panel").setAttribute("aria-busy", "false");
     state.absences = []; state.notes = []; render();
@@ -413,7 +389,6 @@ function renderStaffRecords() {
   $("staff-records").replaceChildren(table);
 }
 function renderStaff() {
-  renderStaffStudents();
   renderStaffSummary();
   renderStaffRecords();
 }
@@ -540,7 +515,6 @@ async function startPortal(session) {
   state.absences = []; state.notes = [];
   $("profile-name").textContent = fullName(state.parent);
   $("profile-avatar").textContent = initials(state.parent);
-  $("student").replaceChildren(new Option("All children", ""), ...children.map((c) => new Option(fullName(c), c.student_id)));
   $("submit-student").replaceChildren(new Option("Choose a child", ""), ...children.map((c) => new Option(fullName(c), c.student_id)));
   resetSubmitForm();
   clearFilters();
@@ -669,11 +643,10 @@ $("staff-review-form").addEventListener("submit", async (event) => {
   } finally { $("staff-review-form").setAttribute("aria-busy", "false"); }
 });
 $("filters").addEventListener("submit", (event) => { event.preventDefault(); clearTimeout(searchTimer); refresh(); });
-for (const id of ["student", "start-date", "end-date", "status"]) $(id).addEventListener("change", refresh);
+for (const id of ["start-date", "end-date", "status"]) $(id).addEventListener("change", refresh);
 $("search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(refresh, 250); });
 $("sort").addEventListener("change", render);
 for (const id of ["reset-filters", "empty-reset"]) $(id).addEventListener("click", () => { clearTimeout(searchTimer); clearFilters(); refresh(); });
-$("all-children").addEventListener("click", () => { $("student").value = ""; refresh(); });
 $("submit-form").addEventListener("submit", submitNote);
 document.querySelectorAll('input[name="submit-method"]').forEach((radio) => radio.addEventListener("change", updateSubmitFields));
 $("submit-type").addEventListener("change", () => { updateSubmitFields(); defaultSigner(); });

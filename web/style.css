@@ -59,3 +59,38 @@
 #submit-button{font-size:12px;margin-top:4px}
 @media(max-width:520px){.submit-panel{padding:18px}.method-choice,.submit-grid{grid-template-columns:1fr}.submit-full{grid-column:auto}#submit-button{width:100%}}
 @media(max-width:520px){.staff-student-card{padding:12px}.staff-student-card .student-absence-count{font-size:9px}.staff-shell .summary-grid{grid-template-columns:1fr 1fr}.review-actions{display:grid;grid-template-columns:1fr}.review-actions .button{width:100%}#staff-review-dialog{max-height:calc(100vh - 16px)}}
+#filters {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) auto
+}
+
+#filters .filter-caption {
+    grid-column: 1/-1
+}
+
+@media(max-width:1180px) {
+    #filters {
+        grid-template-columns: repeat(4, minmax(0, 1fr))
+    }
+
+    #filters .search-field {
+        grid-column: 1/-1
+    }
+}
+
+@media(max-width:520px) {
+    #filters {
+        grid-template-columns: 1fr 1fr
+    }
+
+    #filters .field:nth-child(2) {
+        grid-column: auto
+    }
+}
+
+#portal .profile {
+    margin-top: auto
+}
+
+.staff-shell .profile {
+    margin-top: auto
+}
