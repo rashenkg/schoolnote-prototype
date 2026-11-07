@@ -1,6 +1,6 @@
 # SchoolNote — Parent and Attendance Staff Portal
 
-Prepared for CSC430. This is a runnable **standalone classroom prototype** for Task 4 (parent absence and note views) and Task 5 (attendance staff school view and note review). It is not integrated with the team's production application. All records are fictional.
+Prepared for CSC430. This is a runnable **standalone classroom prototype** for Task 2 (note submission by template or scan), Task 4 (parent absence and note views) and Task 5 (attendance staff school view and note review). It is not integrated with the team's production application. All records are fictional.
 
 ## Run
 
@@ -22,6 +22,30 @@ python3 server.py --db data/schoolnote-local.sqlite3
 ```
 
 The initializer accepts a new empty database or this exact empty four-table scaffold. It rebuilds only the copy because the original scaffold's user foreign keys target a missing singular `user` table. Non-empty or unrecognized databases are refused.
+
+## Task 2 note submission
+
+Sign in as a demo parent and open **Submit a note**, or select **Submit note** on an absence that has no note. A parent chooses a linked child, a parent or doctor note, and the first and last day missed, then does one of the following:
+
+- **Fill in a template.** The server generates a `text/plain` note from the reason and signer name. A doctor note also needs a clinic name.
+- **Upload a scan.** Attach a PDF, PNG, or JPEG of up to 5 MB. The file type is detected from its first bytes. Dates are entered by hand because there is no text recognition.
+
+Each submission is saved in one transaction with `review_status` set to `pending`:
+
+| Table | What is stored |
+| --- | --- |
+| `notes` | The document BLOB, the submitting parent as `user_id`, and the student's campus |
+| `note_metadata` | Note type, review status, submission date, filename, and detected MIME type |
+| `note_claimed_dates` | Every weekday in the entered range |
+| `absence_note_assoc` | One link for each claimed date that has a school absence record |
+
+Rules to confirm with the team:
+
+- **At least one claimed date must match a school absence, or the note is refused with a 409.** Every note view reaches notes through a linked absence, so an unlinked note would be invisible. Submission never creates or changes attendance records. Other claimed dates are kept and appear as mismatches in the staff comparison.
+- **Doctor notes are entered by the parent.** There are no doctor accounts yet, so a generated doctor note states that the provider's identity has not been verified.
+- **Weekends are left out of claimed dates**, and one note can span at most 31 calendar days.
+
+Not included in this release: doctor accounts, correction resubmission and note versions, text recognition, and phone camera capture. The server listens only on `127.0.0.1`, so a phone cannot reach it.
 
 ## Task 4 acceptance criteria
 
@@ -74,6 +98,7 @@ The vanilla JavaScript frontend uses relative same-origin URLs and no frontend f
 | `GET /api/children` | `{children: [...]}` for active parent |
 | `GET /api/absences` | `{absences: [...]}` with linked note summaries |
 | `GET /api/notes` | `{notes: [...]}`; one object per document |
+| `POST /api/notes` | Parent submission. Returns 201 with `{note: {note_id, claimed_dates, linked_dates, unmatched_dates, ...}}` |
 | `GET /api/notes/{id}` | `{note: {...}}`; authorized metadata and optional text preview |
 | `GET /api/notes/{id}/file` | Authorized BLOB as attachment |
 | `GET /api/notes/{id}/file?view=1` | Authorized inline document response |
@@ -81,6 +106,8 @@ The vanilla JavaScript frontend uses relative same-origin URLs and no frontend f
 | `GET /api/staff/notes/{id}` | Campus-authorized note, claimed dates, linked school records, and review history |
 | `GET /api/staff/notes/{id}/file` | Campus-authorized attachment download or inline preview |
 | `POST /api/staff/notes/{id}/review` | Demo-only review decision (`approved`, `rejected`, or `needs_correction`) with a required comment |
+
+`POST /api/notes` takes JSON with `method` (`template` or `scan`), `student_id`, `note_type` (`parent` or `doctor`), `start_date`, and `end_date`. Templates add `signer`, `reason`, and, for doctor notes, `clinic`. Scans add `filename` and base64 `file_data`. Invalid input returns 400, a missing session 401, a child not linked to the parent 404, dates with no school absence 409, and a file or request that is too large 413.
 
 Record-list filters: optional `student_id`, `q`, `start_date`, `end_date`, `status`. Both dates use `YYYY-MM-DD` and inclusively filter the **absence date**, not the submission timestamp. Empty dates mean no bound. `q` is literal case-insensitive student-name search. Unknown/out-of-family child IDs return 404. Invalid filters return 400. Missing/invalid session returns 401. Unknown/out-of-family documents return 404 on both detail and download.
 
@@ -93,7 +120,7 @@ Review comments are required for every decision and limited to 1,000 characters.
 ### Integration responsibilities
 
 1. **Allen / database:** compare the demo relationships, claimed note dates, and review-history contract with the agreed team schema; write an explicit migration only after inspecting the real database.
-2. **Tavish / submission:** store the uploaded BLOB, MIME type, filename, submitting user and exact student/day relationships. This portal does not generate or upload notes.
+2. **Tavish / submission:** the demo route stores the BLOB, MIME type, filename, submitting user, claimed dates and student/day relationships. Move it to the shared services when the team integrates, and define how corrections create a new version.
 3. **Shared login:** replace `/api/demo/login` and the account selector with verified parent and attendance staff identities. Never accept a user ID from a query string as proof of identity.
 4. **Rashen / school:** adapt the staff view and review endpoint to the shared authorization and database services; agree with Allen which component owns attendance-status writes.
 5. **Jason / testing:** run the automated and manual checks against the integrated version.
@@ -112,16 +139,16 @@ Task 5's school walkthrough and acceptance checklist are in `docs/task-5-handoff
 
 ### Checks completed for this standalone package
 
-- 18 automated database/API tests passed.
+- 39 automated database/API tests passed: 18 portal tests and 21 note submission tests.
 - Python compilation and JavaScript syntax checks passed.
 - Desktop Chrome: opened the dashboard; verified Lily's zero-record state, October 7–8 inclusive filtering, one distinct note for both dates, the full note preview, and switching to Daniel's family with cleared filters.
-- Responsive CSS is included; a physical mobile-device check remains for the group. PDF/image rendering still needs the real upload integration described below.
+- Responsive CSS is included; a physical mobile-device check remains for the group.
 
 ## Boundaries
 
-This is a **classroom-only local prototype**. Selecting a demo account is not authentication. The signed cookie demonstrates server-side scoping, but anybody using the demo can select either fictional family. Do not deploy this server or use real student/health information. Production authentication, HTTPS, school authorization, upload validation and deployment infrastructure must come from the shared application.
+This is a **classroom-only local prototype**. Selecting a demo account is not authentication. The signed cookie demonstrates server-side scoping, but anybody using the demo can select either fictional family. Do not deploy this server or use real student/health information. Production authentication, HTTPS, school authorization, production-grade upload scanning and deployment infrastructure must come from the shared application.
 
-The example documents are explicitly fictional UTF-8 text. The viewer includes PDF/PNG/JPEG handling, but the team's actual upload/scan flow and browser PDF behavior require integration testing with those files. The API loads the small demo dataset in memory; paging would be needed for larger datasets.
+The seeded example documents are explicitly fictional UTF-8 text. Uploaded PDF, PNG and JPEG files were checked in desktop Chrome only; Safari, Firefox and phones still need testing. The API loads the small demo dataset in memory; paging would be needed for larger datasets.
 
 ## References
 

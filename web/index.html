@@ -19,6 +19,7 @@
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></symbol>
   </svg>
 
   <section id="login" class="login-page" hidden>
@@ -57,6 +58,7 @@
       <p class="sidebar-label">PARENT PORTAL</p>
       <nav>
         <a class="nav-link" href="#dashboard" data-view="dashboard"><svg class="icon"><use href="#i-home"/></svg> Overview</a>
+        <a class="nav-link" href="#submit" data-view="submit"><svg class="icon"><use href="#i-plus"/></svg> Submit a note</a>
         <a class="nav-link" href="#absences" data-view="absences"><svg class="icon"><use href="#i-calendar"/></svg> Absence history</a>
         <a class="nav-link" href="#notes" data-view="notes"><svg class="icon"><use href="#i-note"/></svg> Submitted notes</a>
         <a class="nav-link" href="#guide" data-view="guide"><svg class="icon"><use href="#i-help"/></svg> Portal guide</a>
@@ -86,6 +88,36 @@
           <div id="summary" class="summary-grid" aria-label="Filtered attendance summary"></div>
           <section class="records-panel" aria-labelledby="records-title"><div class="records-heading"><div><h2 id="records-title">Absence history</h2><p id="records-count" role="status" aria-live="polite">Loading records…</p></div><div class="sort-field"><label class="sr-only" for="sort">Sort records</label><select id="sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></div></div><div id="records" class="table-scroll" tabindex="0" aria-label="Records table"></div><div id="empty" class="empty-state" hidden><svg class="icon"><use href="#i-calendar"/></svg><h3>No records in this view.</h3><p>Try another child or adjust your filters.</p><button id="empty-reset" class="button secondary">Reset filters</button></div><div class="panel-footnote"><span class="live-dot"></span> Attendance status is set by the school. A submitted note does not automatically excuse an absence.</div></section>
         </div>
+
+        <section id="submit" class="submit-panel" hidden aria-labelledby="submit-title">
+          <h2 id="submit-title">New absence note</h2>
+          <p class="submit-intro">Use fictional information only. The school reviews each note and sets the attendance status.</p>
+          <div id="submit-success" class="submit-success" role="status" tabindex="-1" hidden></div>
+          <div id="submit-error" class="error error-banner" role="alert" tabindex="-1" hidden></div>
+          <form id="submit-form" novalidate>
+            <fieldset class="method-choice">
+              <legend>How would you like to submit it?</legend>
+              <label class="method-option"><input type="radio" name="submit-method" value="template" checked><span><strong>Fill in a template</strong><small>SchoolNote creates the note from your answers.</small></span></label>
+              <label class="method-option"><input type="radio" name="submit-method" value="scan"><span><strong>Upload a scan</strong><small>Attach a scan or photo of a paper note.</small></span></label>
+            </fieldset>
+            <div class="submit-grid">
+              <div class="field"><label for="submit-student">Child</label><select id="submit-student"></select></div>
+              <div class="field"><label for="submit-type">Note type</label><select id="submit-type"><option value="parent">Parent note</option><option value="doctor">Doctor note</option></select></div>
+              <div class="field"><label for="submit-start">First day missed</label><input id="submit-start" type="date"></div>
+              <div class="field"><label for="submit-end">Last day missed</label><input id="submit-end" type="date"></div>
+              <p class="submit-hint submit-full">Weekends are left out. At least one day must match an absence the school has recorded.</p>
+            </div>
+            <div id="submit-template-fields" class="submit-grid">
+              <div class="field"><label for="submit-signer" id="submit-signer-label">Parent or guardian name</label><input id="submit-signer" maxlength="100" autocomplete="off"></div>
+              <div id="submit-clinic-field" class="field" hidden><label for="submit-clinic">Clinic</label><input id="submit-clinic" maxlength="100" autocomplete="off"></div>
+              <div class="field submit-full"><label for="submit-reason">Reason for absence</label><textarea id="submit-reason" maxlength="1000" rows="4" placeholder="Give a brief reason. Leave out unnecessary medical details."></textarea></div>
+            </div>
+            <div id="submit-scan-fields" class="submit-grid" hidden>
+              <div class="field submit-full"><label for="submit-file">Scanned note</label><input id="submit-file" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"><p class="submit-hint">PDF, PNG, or JPEG, up to 5 MB. Enter the dates shown on the note above.</p></div>
+            </div>
+            <button id="submit-button" class="button primary" type="submit">Submit note</button>
+          </form>
+        </section>
 
         <section id="guide" class="guide" hidden aria-labelledby="guide-title">
           <h2 id="guide-title">A few things to know.</h2>
