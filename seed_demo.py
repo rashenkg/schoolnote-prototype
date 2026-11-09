@@ -3,7 +3,7 @@ import sqlite3
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-DEMO_FILENAME = "schoolnote_demo.sqlite3"
+DEMO_FILENAME = "db.sqlite3"
 PROJECT_SCAFFOLD_TABLES = {"campus", "campus_user_assoc", "notes", "users"}
 
 
@@ -16,7 +16,8 @@ def initialize_demo(path):
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(path) as db:
+    db = sqlite3.connect(path)
+    try:
         db.execute("PRAGMA foreign_keys = ON")
         tables = {r[0] for r in db.execute(
             "SELECT name FROM sqlite_master WHERE type='table'")}
@@ -101,3 +102,6 @@ def initialize_demo(path):
             (1003, "2026-09-14"), (1004, "2026-10-26"),
             (1005, "2026-10-19"), (1006, "2026-10-13"),
             (2001, "2026-10-21")])
+        db.commit()
+    finally:
+        db.close()

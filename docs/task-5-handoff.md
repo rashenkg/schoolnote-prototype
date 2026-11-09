@@ -97,13 +97,10 @@ These are planned checks, not test results.
 
 ## Run the classroom demo
 
-From the repository root, run `python3 server.py` and open `http://127.0.0.1:8000`. Choose **Attendance staff** and **Casey Morgan**. Use only fictional records. The default generated database is `data/schoolnote_demo.sqlite3`.
+From the repository root, run `python3 server.py` and open `http://127.0.0.1:8000`. Choose **Attendance staff** and **Casey Morgan**. Use only fictional records. The database is `data/db.sqlite3`.
 
-To test against a copy of the project's empty four-table scaffold, run:
+To test against an alternative database path, run:
 
 ```bash
-cp data/db.sqlite3 data/schoolnote-local.sqlite3
-python3 server.py --db data/schoolnote-local.sqlite3
+python3 server.py --db path/to/database.sqlite3
 ```
-
-The tracked `data/db.sqlite3` remains untouched. Initialization only rebuilds the exact empty scaffold or a new empty database; it refuses non-empty or unrecognized files.

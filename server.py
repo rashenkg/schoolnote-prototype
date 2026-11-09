@@ -7,6 +7,7 @@ not real authentication. Do not deploy it or use it with real student data.
 """
 import argparse
 import base64
+from contextlib import contextmanager
 import hashlib
 import hmac
 import json
@@ -43,11 +44,16 @@ class APIError(Exception):
         self.status, self.message = status, message
 
 
+@contextmanager
 def connect(path):
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
-    return db
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
 
 
 def session_token(user_id, secret, role="parent"):
@@ -700,7 +706,7 @@ class PortalHandler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--db", help="Demo SQLite path; accepts a new file or an exact empty project scaffold.")
+    parser.add_argument("--db", help="SQLite database path (default: data/db.sqlite3). Accepts an existing database, empty scaffold, or new file.")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("Port must be between 1 and 65535.")

@@ -38,7 +38,7 @@ python3 server.py
 
 Para cerrar el programa, vuelve a Terminal y presiona **Control + C**.
 
-**No tienes que instalar Flask, crear un entorno virtual ni ejecutar SQL a mano.** El programa utiliza las herramientas incluidas en Python y crea automáticamente su propia base de demostración en `data/schoolnote_demo.sqlite3`.
+**No tienes que instalar Flask, crear un entorno virtual ni ejecutar SQL a mano.** El programa utiliza las herramientas incluidas en Python y se conecta directamente a la base de datos en `data/db.sqlite3`.
 
 Si tu Mac no encuentra `python3`, instala Python 3.9 o posterior desde https://www.python.org/downloads/ y vuelve a abrir Terminal. Este recorrido de Task 5 se ejecutó con Python 3.9.6; las verificaciones anteriores de Task 4 usaron Python 3.12.
 
@@ -46,14 +46,11 @@ Si aparece “Address already in use”, ejecuta `python3 server.py --port 8001`
 
 Abrir `web/index.html` directamente con doble clic no conecta la base de datos: debes iniciar `server.py`.
 
-Para probar usando una copia del esquema SQL original del proyecto, ejecuta desde la carpeta raíz:
+Para usar otra ruta de base de datos personalizada, ejecuta desde la carpeta raíz:
 
 ```bash
-cp data/db.sqlite3 data/schoolnote-local.sqlite3
-python3 server.py --db data/schoolnote-local.sqlite3
+python3 server.py --db ruta/a/base_de_datos.sqlite3
 ```
-
-El servidor solo reconstruye esa copia cuando detecta exactamente las cuatro tablas originales vacías. No inicializa bases de datos con contenido ni archivos que no reconoce.
 
 ## 3. Qué mirar, cosa por cosa
 
@@ -101,4 +98,4 @@ Puedes mostrarlo en este orden: abrir Maria → elegir Noah → filtrar October 
 
 Es un prototipo local de las tareas 2, 4 y 5. No contiene autenticación real ni integración con la base de datos del grupo. Los padres pueden enviar notas con una plantilla o subir un PDF, PNG o JPEG, pero no hay reconocimiento de texto ni captura con la cámara del teléfono. La vista escolar registra decisiones de revisión en su base ficticia, pero no modifica el estado de asistencia. Los documentos de muestra son texto; los archivos subidos solo se han comprobado en Chrome de escritorio.
 
-El servidor solo escucha en tu propio equipo. No lo publiques ni lo uses con datos reales de estudiantes. Para reiniciar los ejemplos, detén el programa y elimina únicamente su archivo de demostración `data/schoolnote_demo.sqlite3`; se vuelve a crear en el siguiente inicio.
+El servidor solo escucha en tu propio equipo. No lo publiques ni lo uses con datos reales de estudiantes. Para reiniciar los ejemplos, detén el programa y elimina el archivo `data/db.sqlite3`; se vuelve a crear en el siguiente inicio.

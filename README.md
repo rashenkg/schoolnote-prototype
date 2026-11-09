@@ -12,16 +12,15 @@ python3 server.py
 
 Open http://127.0.0.1:8000. For another local port: `python3 server.py --port 8001`.
 
-Choose Parent or Attendance staff in the demo account selector. Use Maria Bennett or Daniel Reed for the parent view, or Casey Morgan for the school view. Stop with Ctrl+C. Data is generated in `data/schoolnote_demo.sqlite3`; the server never opens an arbitrary team database.
+Choose Parent or Attendance staff in the demo account selector. Use Maria Bennett or Daniel Reed for the parent view, or Casey Morgan for the school view. Stop with Ctrl+C. The server connects directly to the project database at `data/db.sqlite3`.
 
-To exercise the project database scaffold without changing the tracked file, copy it and point the server at the copy:
+To use a custom database path, pass `--db`:
 
 ```bash
-cp data/db.sqlite3 data/schoolnote-local.sqlite3
-python3 server.py --db data/schoolnote-local.sqlite3
+python3 server.py --db path/to/database.sqlite3
 ```
 
-The initializer accepts a new empty database or this exact empty four-table scaffold. It rebuilds only the copy because the original scaffold's user foreign keys target a missing singular `user` table. Non-empty or unrecognized databases are refused.
+The initializer accepts an existing SchoolNote database, a new empty database, or the empty four-table scaffold. Non-empty or unrecognized databases are refused.
 
 ## Task 2 note submission
 
