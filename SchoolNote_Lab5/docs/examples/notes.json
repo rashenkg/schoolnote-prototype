@@ -1,0 +1,19 @@
+{
+  "notes": [
+    {
+      "note_id": 1002,
+      "note_type": "parent",
+      "review_status": "approved",
+      "submitted_at": "2026-10-09",
+      "filename": "sample_note_1002.txt",
+      "mime_type": "text/plain",
+      "student_id": 101,
+      "student_fname": "Noah",
+      "student_lname": "Bennett",
+      "absence_dates": [
+        "2026-10-07",
+        "2026-10-08"
+      ]
+    }
+  ]
+}

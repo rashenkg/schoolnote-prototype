@@ -1,0 +1,12 @@
+:root{font-family:Arial,Helvetica,sans-serif;color:#173448;background:#f2f5f6;color-scheme:light}
+*{box-sizing:border-box}body{margin:0}main{max-width:1360px;margin:0 auto;padding:30px 36px}
+.back{color:#245b79;text-decoration:none;font-size:14px}.eyebrow{letter-spacing:2px;font-size:12px;font-weight:bold;margin:30px 0 10px;color:#487080}
+h1{font-size:34px;letter-spacing:-1px;margin:0 0 12px}h2{font-size:20px;margin:0 0 14px}.intro{font-size:16px;max-width:940px;line-height:1.55;color:#486371}
+.controls{background:#fff;border:1px solid #d7e0e4;border-radius:12px;padding:22px;margin:24px 0}.account-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+button{background:#245b79;color:#fff;padding:11px 16px;border:1px solid #245b79;border-radius:6px;font:600 14px Arial;cursor:pointer}.secondary{background:#fff;color:#245b79}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #d5a531;outline-offset:3px}
+#session{font-size:14px;color:#486371}form{display:flex;align-items:end;gap:18px;flex-wrap:wrap;margin-top:20px}label{font-size:13px;font-weight:600;display:grid;gap:8px}input,select{font:14px Arial;padding:10px;border:1px solid #bdccd3;border-radius:5px;min-width:170px}.hint,.footnote{color:#607582;font-size:13px;line-height:1.5}.hint{margin-bottom:0}#message{color:#9b2d2d}
+.results{display:grid;grid-template-columns:1fr 1fr;gap:22px}.result{background:#fff;border:1px solid #d7e0e4;border-radius:12px;padding:22px;min-width:0}
+code{font-family:monospace;font-size:12px;line-height:1.6;overflow-wrap:anywhere}.status{font-size:14px;font-weight:600;background:#edf2f4;display:inline-block;padding:8px 12px;border-radius:5px;margin:16px 0}.success{color:#25634a;background:#eaf4ee}.error{color:#9b2d2d;background:#fbebeb}
+pre{background:#f6f8f9;border:1px solid #e4eaed;border-radius:6px;padding:16px;height:390px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/1.5 monospace;margin:0;color:#263f4e}
+@media(max-width:850px){main{padding:24px 18px}.results{grid-template-columns:1fr}h1{font-size:28px}form>label{flex:1}input,select{width:100%;min-width:0}}

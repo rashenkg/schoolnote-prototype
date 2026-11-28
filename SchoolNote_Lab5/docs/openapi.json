@@ -1,0 +1,781 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "SchoolNote Lab 5 API",
+    "version": "1.0.0",
+    "description": "Selected database functions: attendance search and submitted note search. Other inherited team workflows are described in the source code."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8001",
+      "description": "REST service"
+    },
+    {
+      "url": "http://127.0.0.1:8000",
+      "description": "Consuming web application HTTP layer"
+    }
+  ],
+  "security": [
+    {
+      "demoCookie": []
+    }
+  ],
+  "paths": {
+    "/api/absences": {
+      "get": {
+        "summary": "Search school absence days",
+        "operationId": "searchAbsenceRecords",
+        "parameters": [
+          {
+            "name": "student_id",
+            "in": "query",
+            "description": "A student linked to the selected demo parent.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Literal case-insensitive student-name search.",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "description": "Inclusive first absence date.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "description": "Inclusive last absence date.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "School attendance status, including when filtering the notes list.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "excused",
+                "pending",
+                "unexcused"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching records, or an empty array.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "absences"
+                  ],
+                  "properties": {
+                    "absences": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Absence"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "absences": [
+                    {
+                      "absence_id": 2,
+                      "absence_date": "2026-10-08",
+                      "status": "excused",
+                      "student_id": 101,
+                      "student_fname": "Noah",
+                      "student_lname": "Bennett",
+                      "grade": "8",
+                      "campus_name": "Maple Grove School",
+                      "notes": [
+                        {
+                          "note_id": 1002,
+                          "note_type": "parent",
+                          "review_status": "approved"
+                        }
+                      ]
+                    },
+                    {
+                      "absence_id": 3,
+                      "absence_date": "2026-10-07",
+                      "status": "excused",
+                      "student_id": 101,
+                      "student_fname": "Noah",
+                      "student_lname": "Bennett",
+                      "grade": "8",
+                      "campus_name": "Maple Grove School",
+                      "notes": [
+                        {
+                          "note_id": 1002,
+                          "note_type": "parent",
+                          "review_status": "approved"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notes": {
+      "get": {
+        "summary": "Search distinct submitted notes",
+        "operationId": "searchNoteRecords",
+        "parameters": [
+          {
+            "name": "student_id",
+            "in": "query",
+            "description": "A student linked to the selected demo parent.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Literal case-insensitive student-name search.",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "description": "Inclusive first absence date.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "description": "Inclusive last absence date.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "School attendance status, including when filtering the notes list.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "excused",
+                "pending",
+                "unexcused"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching records, or an empty array.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "notes"
+                  ],
+                  "properties": {
+                    "notes": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Note"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "notes": [
+                    {
+                      "note_id": 1002,
+                      "note_type": "parent",
+                      "review_status": "approved",
+                      "submitted_at": "2026-10-09",
+                      "filename": "sample_note_1002.txt",
+                      "mime_type": "text/plain",
+                      "student_id": 101,
+                      "student_fname": "Noah",
+                      "student_lname": "Bennett",
+                      "absence_dates": [
+                        "2026-10-07",
+                        "2026-10-08"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/demo/login": {
+      "post": {
+        "summary": "Select a fictional demo parent",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "user_id"
+                ],
+                "properties": {
+                  "user_id": {
+                    "type": "integer",
+                    "enum": [
+                      1,
+                      2
+                    ]
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "parent"
+                    ],
+                    "default": "parent"
+                  }
+                }
+              },
+              "example": {
+                "user_id": 1,
+                "role": "parent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Demo session selected. Preserve the Set-Cookie header.",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "schoolnote_demo_session=<signed value>; Path=/; HttpOnly; SameSite=Strict"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "summary": "Check service and demonstration database",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service is available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "component": {
+                      "type": "string"
+                    },
+                    "database": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "status": "ok",
+                  "component": "schoolnote-api",
+                  "database": "connected"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notes/{note_id}": {
+      "get": {
+        "summary": "Get an authorized note with all covered dates",
+        "parameters": [
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "note": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Note"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "preview_text": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "demoCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "schoolnote_demo_session",
+        "description": "Signed local demonstration cookie. A selectable demo account is not production authentication."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "NoteSummary": {
+        "type": "object",
+        "required": [
+          "note_id",
+          "note_type",
+          "review_status"
+        ],
+        "properties": {
+          "note_id": {
+            "type": "integer"
+          },
+          "note_type": {
+            "type": "string",
+            "enum": [
+              "parent",
+              "doctor"
+            ]
+          },
+          "review_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "accepted",
+              "rejected",
+              "needs_correction"
+            ]
+          }
+        }
+      },
+      "Absence": {
+        "type": "object",
+        "required": [
+          "absence_id",
+          "student_id",
+          "student_fname",
+          "student_lname",
+          "grade",
+          "campus_name",
+          "absence_date",
+          "status",
+          "notes"
+        ],
+        "properties": {
+          "absence_id": {
+            "type": "integer"
+          },
+          "student_id": {
+            "type": "integer"
+          },
+          "student_fname": {
+            "type": "string"
+          },
+          "student_lname": {
+            "type": "string"
+          },
+          "grade": {
+            "type": "string"
+          },
+          "campus_name": {
+            "type": "string"
+          },
+          "absence_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "excused",
+              "pending",
+              "unexcused"
+            ]
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoteSummary"
+            }
+          }
+        }
+      },
+      "Note": {
+        "type": "object",
+        "required": [
+          "note_id",
+          "student_id",
+          "student_fname",
+          "student_lname",
+          "submitted_at",
+          "filename",
+          "mime_type",
+          "note_type",
+          "review_status",
+          "absence_dates"
+        ],
+        "properties": {
+          "note_id": {
+            "type": "integer"
+          },
+          "student_id": {
+            "type": "integer"
+          },
+          "student_fname": {
+            "type": "string"
+          },
+          "student_lname": {
+            "type": "string"
+          },
+          "submitted_at": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "note_type": {
+            "type": "string"
+          },
+          "review_status": {
+            "type": "string"
+          },
+          "absence_dates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SchoolNote API demonstration</title>
+  <link rel="stylesheet" href="/api-demo.css">
+  <script src="/api-demo.js" defer></script>
+</head>
+<body>
+  <main>
+    <a class="back" href="/">← Open parent portal</a>
+    <p class="eyebrow">CSC430 LAB 5</p>
+    <h1>SchoolNote API demonstration</h1>
+    <p class="intro">This web application calls the separate REST service over HTTP. The service queries SQLite and returns the records below.</p>
+    <section class="controls" aria-label="Query settings">
+      <div class="account-row"><button id="maria" type="button">Use Maria Bennett</button><button id="daniel" class="secondary" type="button">Use Daniel Reed</button><span id="session" role="status">Checking demo session…</span></div>
+      <form id="query-form">
+        <label>Student<select id="student"><option value="">All linked children</option></select></label>
+        <label>From<input id="from" type="date" value="2026-10-07"></label>
+        <label>To<input id="to" type="date" value="2026-10-08"></label>
+        <button type="submit">Run both queries</button>
+      </form>
+      <p class="hint">Dates refer to school absence dates and include both endpoints. All records are fictional.</p>
+      <p id="message" role="alert" hidden></p>
+    </section>
+    <div class="results">
+      <section class="result"><h2>1 Attendance search</h2><code id="absence-route">GET /api/absences</code><p id="absence-status" class="status">No request yet</p><pre id="absence-json" aria-label="Attendance JSON response">Choose a demo account and run the queries.</pre></section>
+      <section class="result"><h2>2 Submitted note search</h2><code id="note-route">GET /api/notes</code><p id="note-status" class="status">No request yet</p><pre id="note-json" aria-label="Note JSON response">Choose a demo account and run the queries.</pre></section>
+    </div>
+    <p class="footnote">A single document can cover multiple absence days. Two attendance rows can therefore correspond to one note.</p>
+  </main>
+</body>
+</html>
