@@ -1,0 +1,44 @@
+test_database_file_exists (test_database.DatabaseIntegrationTests) ... ok
+test_database_schema_and_tables (test_database.DatabaseIntegrationTests) ... ok
+test_foreign_keys_valid (test_database.DatabaseIntegrationTests) ... ok
+test_initial_seed_records (test_database.DatabaseIntegrationTests) ... ok
+test_initialize_demo_is_idempotent (test_database.DatabaseIntegrationTests) ... ok
+test_server_uses_supplied_database_path (test_database.DatabaseIntegrationTests) ... ok
+test_another_familys_child_is_refused (test_note_submission.NoteSubmissionTests) ... ok
+test_invalid_fields_are_refused (test_note_submission.NoteSubmissionTests) ... ok
+test_parent_template_is_stored_and_listed_as_pending (test_note_submission.NoteSubmissionTests) ... ok
+test_requires_a_parent_session (test_note_submission.NoteSubmissionTests) ... ok
+test_scans_round_trip_with_the_detected_type (test_note_submission.NoteSubmissionTests) ... ok
+test_staff_sees_the_date_mismatch_and_can_review (test_note_submission.NoteSubmissionTests) ... ok
+test_submission_does_not_change_or_create_attendance_records (test_note_submission.NoteSubmissionTests) ... ok
+test_absence_counts_do_not_count_multi_day_notes_twice (test_portal.PortalTests) ... ok
+test_foreign_child_is_not_accessible (test_portal.PortalTests) ... ok
+test_foreign_note_detail_and_blob_are_not_accessible (test_portal.PortalTests) ... ok
+test_protected_routes_require_session (test_portal.PortalTests) ... ok
+test_rejected_note_does_not_mean_missing_note (test_portal.PortalTests) ... ok
+test_search_input_is_literal (test_portal.PortalTests) ... ok
+test_tampered_cookie_fails (test_portal.PortalTests) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 4.262s
+
+OK
+test_download_preserves_bytes_and_disposition (test_web_service.WebServiceTests) ... ok
+test_external_origin_is_rejected_before_forwarding (test_web_service.WebServiceTests) ... ok
+test_family_access_remains_scoped (test_web_service.WebServiceTests) ... ok
+test_invalid_date_range_preserves_service_error (test_web_service.WebServiceTests) ... ok
+test_logout_cookie_is_forwarded (test_web_service.WebServiceTests) ... ok
+test_missing_and_tampered_session_rejected (test_web_service.WebServiceTests) ... ok
+test_multi_day_note_is_one_document (test_web_service.WebServiceTests) ... ok
+test_oversized_request_is_rejected (test_web_service.WebServiceTests) ... ok
+test_proxied_session_and_absence_search (test_web_service.WebServiceTests) ... ok
+test_response_comes_from_database (test_web_service.WebServiceTests) ... ok
+test_second_account_receives_own_records (test_web_service.WebServiceTests) ... ok
+test_service_health_crosses_http_boundary (test_web_service.WebServiceTests) ... ok
+test_unavailable_service_returns_actionable_error (test_web_service.WebServiceTests) ... ok
+test_web_serves_pages_and_service_only_serves_api (test_web_service.WebServiceTests) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 3.544s
+
+OK

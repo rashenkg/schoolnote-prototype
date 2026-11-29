@@ -1,0 +1,7 @@
+Clean package verification — November 28, 2026; Python 3.9.6
+PASS: clean ZIP extraction and launcher start both independent projects
+PASS: consumer serves presentation; service root is API only
+PASS: absences HTTP 200, 2 records; contract fields and saved example match
+PASS: notes HTTP 200, 1 records; contract fields and saved example match
+PASS: note download, family scope, missing session, date validation, empty search
+PASS: launcher stops both child servers and releases ports
