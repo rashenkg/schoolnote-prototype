@@ -122,3 +122,7 @@ curl -b /tmp/schoolnote-lab5-cookie.txt \
 ```
 
 Requests sent to port 8000 exercise the consuming application as well as the service. Sending equivalent requests to port 8001 tests the service directly.
+
+## Final verification
+
+The selected routes and supporting session, child, note detail and download routes are documented in `openapi.json`. The consuming application uses a three-second upstream socket timeout and returns HTTP 502 when the service cannot be reached or stops responding. Verified results and screenshots are recorded in `VERIFICATION.md`.

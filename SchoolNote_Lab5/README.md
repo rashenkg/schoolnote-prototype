@@ -4,6 +4,8 @@ CSC430, Fall 2026, Professor Zhanyang Zhang. Prepared for Angie Castellanos and 
 
 This package extends the team's SchoolNote code with two independent projects: a REST service and a consuming web application. The selected Lab 5 functions are **attendance search** and **submitted note search**. Both use SQLite records. The existing parent submission and attendance staff workflows remain available in the copied application.
 
+Open `SchoolNote_Lab5.code-workspace` in VS Code to view both projects in one workspace, or use the commands below. Python is permitted by the assignment; a Visual Studio `.sln` is not needed for this implementation.
+
 ## Run the two projects
 
 Python 3.9 or later. The application uses only the Python standard library; no pip installation or API key is required.
@@ -77,11 +79,11 @@ python3 -m unittest discover -s tests -v
 
 **34 automated tests passed**: 20 service/database tests and 14 tests of the HTTP connection between the projects. Python compilation and JavaScript syntax checks also passed. A separate startup check confirmed that the launcher starts both projects, serves the portal, returns two absence rows and one note, and stops both child servers cleanly. `docs/TEST_RESULTS.txt` contains the test output.
 
-Browser visual checks and screenshots remain pending. The package includes exact capture instructions in `screenshots/README.md`; no screenshot is represented as completed. Run both projects on a teammate's computer and capture the required evidence before submission.
+Browser verification was completed on November 28, 2026. The four required screenshots and three supporting captures are in `screenshots/` and embedded in the final report. The desktop portal, filters, distinct note list, note viewer, HTTP 200 and HTTP 400 responses, second-family selection, and phone layout were checked. See `docs/VERIFICATION.md` for the results.
 
 ## Team review
 
-The report, API, source code, schema, demo records and test evidence are prepared. Before submission the group still needs to capture screenshots, review the report, run the package on their computers, and agree how it will connect to any different shared login or database. See `docs/TEAM_REVIEW.md` for proposed review responsibilities.
+The final report, API, source code, schema, fictional demo records, test evidence and screenshots are included. This Lab 5 submission uses the supplied SQLite database and demo account selector. Connecting a different shared database or production login is separate integration work. Teammates can optionally repeat the included startup and verification steps before submitting.
 
 The packaged database contains generated fictional records. Its initializer creates a dedicated demo database and refuses unrelated populated databases. The database schema is a reference for this prototype, not a migration to apply to an existing team database. Selecting a demo account is not production authentication. This package demonstrates the two Lab 5 functions locally; it does not implement every requirement in the team's final-project report.
 

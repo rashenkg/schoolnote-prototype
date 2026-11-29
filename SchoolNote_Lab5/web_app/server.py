@@ -67,7 +67,7 @@ class WebHandler(BaseHTTPRequestHandler):
     def consume_service(self):
         # The upstream address is fixed to loopback. The request cannot choose
         # a remote destination or override the service Host header.
-        connection = http.client.HTTPConnection("127.0.0.1", self.server.service_port, timeout=10)
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.service_port, timeout=3)
         try:
             if self.headers.get("Transfer-Encoding"):
                 return self.respond(400, {"error": "Send a request with Content-Length."})

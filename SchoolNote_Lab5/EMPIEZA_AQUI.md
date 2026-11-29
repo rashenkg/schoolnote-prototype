@@ -12,7 +12,7 @@ Angie, esta carpeta contiene una base funcional para que tu grupo revise el Lab 
 - 34 pruebas automáticas aprobadas y una comprobación del inicio y cierre del programa.
 - Un informe Word para que el grupo lo revise y complete con las capturas.
 
-Las capturas reales y la revisión visual en el navegador están pendientes. Los pasos están en `screenshots/README.md`.
+Las capturas reales y la revisión visual ya están completas. Las imágenes están en `screenshots/` y en el informe final. Los resultados están en `docs/VERIFICATION.md`.
 
 ## Cómo abrirlo en tu Mac
 
@@ -47,7 +47,7 @@ El ejemplo más claro es **Noah Bennett, del 7 al 8 de octubre de 2026**. Hay do
 
 1. Ejecutar la carpeta en otra computadora y confirmar que se abre el portal.
 2. Revisar el informe y el contrato de la API.
-3. Tomar las cuatro capturas indicadas e insertarlas en el informe.
+3. Revisar las capturas reales ya insertadas en el informe.
 4. Revisar si usarán esta base de demostración para el lab o si conectarán otra base y otro inicio de sesión. Esa integración necesita revisión; no basta con cambiar el nombre del archivo SQLite.
 5. Comprimir la versión que todos revisaron y entregarla junto con el informe.
 
@@ -55,6 +55,6 @@ El reparto propuesto está en `docs/TEAM_REVIEW.md`. Es una propuesta para organ
 
 ## Mensaje que puedes copiar al grupo
 
-Hi everyone! I prepared a Lab 5 draft using our existing SchoolNote code. The REST service and web application are now separate projects, and the two selected functions are attendance search and submitted note search. The package includes API documentation, a report, demo data, and 34 passing automated tests. Please run `python3 run.py`, review the draft, and help capture the required screenshots tomorrow. We also need to confirm the final database/login integration before submission.
+Hi everyone! I prepared a Lab 5 draft using our existing SchoolNote code. The REST service and web application are now separate projects, and the two selected functions are attendance search and submitted note search. The package includes API documentation, a report, demo data, and 34 passing automated tests. Please run `python3 run.py` and review the final report and captured screenshots. This Lab 5 package uses the included fictional SQLite database and demo accounts.
 
 Este mensaje está preparado para que tú lo copies cuando quieras compartirlo.
