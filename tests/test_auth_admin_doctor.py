@@ -1,6 +1,8 @@
 """Authentication, user management and doctor portal behaviour."""
 import base64
 import json
+import socket
+import time
 import unittest
 
 import auth
@@ -96,6 +98,22 @@ class AuthTests(ServerTestCase):
         for _ in range(auth.MAX_FAILED_ATTEMPTS):
             self.request("/api/auth/password", "POST", body, cookie)
         self.assertEqual(self.request("/api/children", cookie=cookie)[0], 401)
+
+    def test_session_revoked_during_a_slow_upload_is_refused(self):
+        cookie = self.login("maria")
+        body = json.dumps({"student_id": NOAH}).encode()
+        head = (f"POST /api/provider-codes HTTP/1.1\r\nHost: 127.0.0.1:{self.server.server_port}\r\n"
+                f"Cookie: {cookie}\r\nX-CSRF-Token: {self.csrf[cookie]}\r\n"
+                f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n").encode()
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=10) as client:
+            client.sendall(head)
+            time.sleep(0.3)  # Let the first session check pass while the body is pending.
+            with connect(self.path) as db:
+                db.execute("DELETE FROM auth_sessions")
+            client.sendall(body)
+            self.assertIn(b" 401 ", client.recv(4096).split(b"\r\n", 1)[0])
+        with connect(self.path) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM provider_codes").fetchone()[0], 0)
 
     def test_roles_are_isolated(self):
         routes = {"parent": "/api/children", "attendance_staff": "/api/staff/overview",
@@ -288,6 +306,13 @@ class DoctorTests(ServerTestCase):
             self.assertEqual(self.request(f"/api/doctor/notes/{other}/file", cookie=self.sam)[0], 404)
         for route in ("/api/absences", "/api/notes", f"/api/notes/{note_id}", "/api/staff/overview"):
             self.assertEqual(self.request(route, cookie=self.sam)[0], 403)
+
+    def test_date_probing_is_limited(self):
+        code = self.code()
+        wrong = self.note(code, start_date="2026-09-29", end_date="2026-09-29")
+        for _ in range(doctor.MAX_BAD_CODES):
+            self.send(wrong, 409)
+        self.send(self.note(code), 429)
 
     def test_scan_upload_and_type_check(self):
         scan = {"method": "scan", "filename": "visit.pdf",

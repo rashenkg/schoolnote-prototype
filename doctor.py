@@ -95,10 +95,11 @@ def require_code(db_path, doctor_id, code):
     with connect(db_path) as db:
         db.execute("BEGIN IMMEDIATE")
         recent = db.execute("""SELECT count(*) FROM audit_log WHERE actor_user_id = ?
-            AND action = 'provider_code_rejected' AND happened_at > ?""",
+            AND action IN ('provider_code_rejected', 'provider_dates_refused')
+            AND happened_at > ?""",
             (doctor_id, int(time.time()) - BAD_CODE_WINDOW)).fetchone()[0]
         if recent >= MAX_BAD_CODES:
-            raise APIError(429, "Too many invalid codes. Wait 15 minutes and try again.")
+            raise APIError(429, "Too many unsuccessful attempts. Wait 15 minutes and try again.")
         found = find_code(db, code)
         if found is None:
             audit(db, "provider_code_rejected", doctor_id)
@@ -151,6 +152,22 @@ def submit(db_path, doctor_id, payload):
     method = payload.get("method")
     if method not in ("template", "scan"):
         raise APIError(400, "Choose a template or an uploaded scan.")
+    try:
+        note = save_note(db_path, doctor_id, payload, checked, dates, submitted_at, method)
+    except APIError as exc:
+        if exc.status == 409:
+            # A refusal reveals that no absence is on record, so it is counted
+            # to stop a code being used to probe a child's attendance.
+            with connect(db_path) as db:
+                audit(db, "provider_dates_refused", doctor_id)
+        raise
+    # A successful submission does not report which dates the school has on record.
+    return {"note_id": note["note_id"], "review_status": "pending",
+            "claimed_dates": note["claimed_dates"], "submitted_at": submitted_at}
+
+
+def save_note(db_path, doctor_id, payload, checked, dates, submitted_at, method):
+    """Spend the code and store the note in one transaction."""
     with connect(db_path) as db:
         profile = doctor_profile(db, doctor_id)
         document = (template_document(payload, checked, profile, dates, submitted_at)
@@ -170,9 +187,7 @@ def submit(db_path, doctor_id, payload):
              f"{profile['user_fname']} {profile['user_lname']}", profile["clinic"],
              profile["license_number"]))
         audit(db, "provider_note_submitted", doctor_id, detail=f"note_id={note['note_id']}")
-    # A provider is not told which dates the school has on record.
-    return {"note_id": note["note_id"], "review_status": "pending",
-            "claimed_dates": note["claimed_dates"], "submitted_at": submitted_at}
+    return note
 
 
 def list_notes(db, doctor_id):

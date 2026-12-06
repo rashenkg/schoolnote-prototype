@@ -165,6 +165,10 @@ def change_password(db, session, payload):
         raise APIError(400, "Choose a password different from the current one.")
     db.execute("""UPDATE accounts SET password_hash = ?, must_change_password = 0 WHERE user_id = ?""",
                (hash_password(new), session["user_id"]))
+    if not db.execute("SELECT 1 FROM auth_sessions WHERE token_hash = ?",
+                      (session["token_hash"],)).fetchone():
+        # An administrator reset or disabled the account meanwhile; undo.
+        raise APIError(401, "Sign in to continue.")
     revoke_sessions(db, session["user_id"])
     audit(db, "password_changed", session["user_id"], session["user_id"])
     # A fresh token replaces the one used to make this change.

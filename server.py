@@ -564,18 +564,23 @@ class PortalHandler(BaseHTTPRequestHandler):
             raise APIError(415, "Send a JSON request.")
         if path == "/api/auth/login":
             return handler(length)
-        # Check the session before reading a body of up to several MB.
-        with connect(self.server.db_path) as db:
-            if path == "/api/auth/password":
+        def authorize():
+            with connect(self.server.db_path) as db:
+                if path != "/api/auth/password":
+                    return self.require(db, role)
                 session = auth.load_session(db, self.session_cookie())
                 if session is None:
                     raise APIError(401, "Sign in to continue.")
-            else:
-                session = self.require(db, role)
+                return session
+
+        # Check the session before reading a body of up to several MB.
+        session = authorize()
         sent = self.headers.get("X-CSRF-Token", "")
         if not hmac.compare_digest(sent.encode(), session["csrf_token"].encode()):
             raise APIError(403, "Your page is out of date. Reload it and try again.")
-        handler(session, self.read_json(length), *[int(v) for v in match.groups()])
+        payload = self.read_json(length)
+        # Check again: a slow upload must not outlive a disabled or reset account.
+        handler(authorize(), payload, *[int(v) for v in match.groups()])
 
     def post_login(self, length):
         payload = self.read_json(length)
