@@ -4,10 +4,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="SchoolNote absence records and attendance review portal.">
+  <meta name="description" content="SchoolNote absence records, note submission and review portal.">
   <title>SchoolNote</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
+  <script src="/admin.js" defer></script>
+  <script src="/doctor.js" defer></script>
 </head>
 
 <body>
@@ -38,7 +40,7 @@
       <path d="m5 12 4 4 10-10" />
     </symbol>
     <symbol id="i-clock" viewBox="0 0 24 24">
-      <circle cx="12" cy="12" r="9" />F
+      <circle cx="12" cy="12" r="9" />
       <path d="M12 6v6l4 2" />
     </symbol>
     <symbol id="i-plus" viewBox="0 0 24 24">
@@ -52,7 +54,7 @@
       <div class="brand"><span class="brand-mark">S<span>·</span></span><span>SchoolNote</span></div>
       <p class="eyebrow light">SCHOOL ABSENCE PORTAL</p>
       <h1>Every school day.<br>A little more clarity.</h1>
-      <p>Explore fictional absence records from the parent and attendance staff views.</p>
+      <p>One sign-in for families, attendance staff, healthcare providers and school administrators.</p>
       <div class="login-illustration" aria-hidden="true">
         <div class="mini-calendar"><span>OCTOBER</span><strong>26</strong><small>One place to keep track.</small></div>
         <div class="mini-check"><svg class="icon">
@@ -63,25 +65,43 @@
     </div>
     <div class="login-form-wrap">
       <div class="login-form">
-        <span class="pill">DEMO ENVIRONMENT</span>
-        <h2>Welcome to SchoolNote.</h2>
-        <p>This demo uses fictional records. Choose a role and account to continue.</p>
+        <span class="pill">CLASSROOM PROTOTYPE</span>
+        <h2>Sign in to SchoolNote.</h2>
+        <p>Use the account your school administrator created for you.</p>
+        <p id="login-notice" class="submit-success" role="status" hidden></p>
         <form id="login-form">
-          <label for="demo-role">Demo role</label>
-          <select id="demo-role">
-            <option value="parent">Parent</option>
-            <option value="attendance_staff">Attendance staff</option>
-          </select>
-          <label for="account" id="account-label">Demo parent</label>
-          <select id="account" required></select>
-          <button class="button primary wide" type="submit">Open demo portal <svg class="icon">
+          <label for="login-email">Email</label>
+          <input id="login-email" type="email" autocomplete="username" maxlength="254" required>
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" autocomplete="current-password" maxlength="128" required>
+          <button class="button primary wide" type="submit">Sign in <svg class="icon">
               <use href="#i-arrow" />
             </svg></button>
         </form>
-        <p class="demo-disclaimer">Demo account selection is not a real sign-in. Use this prototype with sample data
-          only.</p>
+        <p class="demo-disclaimer">Forgot your password? Ask a school administrator to reset it. Use fictional
+          information only.</p>
         <p id="login-error" class="error" role="alert" hidden></p>
       </div>
+    </div>
+  </section>
+
+  <section id="password-page" class="password-page" hidden aria-labelledby="password-title">
+    <div class="password-card">
+      <h2 id="password-title">Change your password</h2>
+      <p id="password-intro" class="submit-intro"></p>
+      <form id="password-form">
+        <div class="field"><label for="password-current">Current password</label><input id="password-current"
+            type="password" autocomplete="current-password" maxlength="128" required></div>
+        <div class="field"><label for="password-new">New password</label><input id="password-new" type="password"
+            autocomplete="new-password" minlength="12" maxlength="128" required>
+          <p class="submit-hint">At least 12 characters. A few unrelated words work well.</p>
+        </div>
+        <div class="field"><label for="password-confirm">Repeat new password</label><input id="password-confirm"
+            type="password" autocomplete="new-password" maxlength="128" required></div>
+        <p id="password-error" class="error" role="alert" hidden></p>
+        <div class="button-row"><button class="button primary" type="submit">Save password</button>
+          <button id="password-cancel" class="button secondary" type="button">Cancel</button></div>
+      </form>
     </div>
   </section>
 
@@ -96,15 +116,19 @@
         <a class="nav-link" href="#submit" data-view="submit"><svg class="icon">
             <use href="#i-plus" />
           </svg> Submit a note</a>
+        <a class="nav-link" href="#access" data-view="access"><svg class="icon">
+            <use href="#i-check" />
+          </svg> Doctor access</a>
       </nav>
       <div class="profile"><span id="profile-avatar" class="avatar parent"></span>
-        <div><strong id="profile-name"></strong><small>Demo parent account</small></div>
+        <div><strong id="profile-name"></strong><small>Parent account</small></div>
       </div>
-      <button id="switch-account" class="switch-button">Switch demo account <span aria-hidden="true">↗</span></button>
+      <button class="switch-button" data-action="password">Change password</button>
+      <button class="switch-button" data-action="sign-out">Sign out <span aria-hidden="true">↗</span></button>
     </aside>
 
     <div class="workspace">
-      <div class="demo-banner"><span><span class="live-dot"></span> Demo environment <span class="banner-detail">· All
+      <div class="demo-banner"><span><span class="live-dot"></span> Classroom prototype <span class="banner-detail">· All
             family records are fictional</span></span><span>Fall 2026</span></div>
       <header class="topbar">
         <div class="breadcrumb">Parent portal <span>/</span> <strong id="breadcrumb">Absence history</strong></div><span
@@ -202,13 +226,28 @@
           </form>
         </section>
 
+        <section id="access" class="submit-panel" hidden aria-labelledby="access-title">
+          <h2 id="access-title">Doctor access</h2>
+          <p class="submit-intro">Create a code and give it to your child's doctor. It lets that provider send one note
+            for that child. It shows them the child's name, grade and school, and nothing else. Codes expire after
+            14 days.</p>
+          <div id="access-error" class="error error-banner" role="alert" hidden></div>
+          <form id="access-form" class="inline-form">
+            <div class="field"><label for="access-student">Child</label><select id="access-student" required></select>
+            </div>
+            <button class="button primary" type="submit">Create code</button>
+          </form>
+          <div id="access-new" class="submit-success" role="status" tabindex="-1" hidden></div>
+          <div id="access-codes" class="table-scroll"></div>
+        </section>
+
         <section id="guide" class="guide" hidden aria-labelledby="guide-title">
           <h2 id="guide-title">A few things to know.</h2>
           <div class="guide-grid">
             <article><span class="guide-number">01</span>
               <h3>Start with your child.</h3>
-              <p>Choose a child card or use the Child filter. You will only see students linked to the selected demo
-                parent.</p>
+              <p>Choose a child card or use the Child filter. You will only see students linked to your
+                account.</p>
             </article>
             <article><span class="guide-number">02</span>
               <h3>Find the day you need.</h3>
@@ -244,13 +283,13 @@
             <use href="#i-home" />
           </svg> School overview</a></nav>
       <div class="profile"><span id="staff-avatar" class="avatar"></span>
-        <div><strong id="staff-name"></strong><small>Demo attendance staff</small></div>
+        <div><strong id="staff-name"></strong><small>Attendance staff</small></div>
       </div>
-      <button id="staff-switch-account" class="switch-button">Switch demo account <span
-          aria-hidden="true">↗</span></button>
+      <button class="switch-button" data-action="password">Change password</button>
+      <button class="switch-button" data-action="sign-out">Sign out <span aria-hidden="true">↗</span></button>
     </aside>
     <div class="workspace">
-      <div class="demo-banner"><span><span class="live-dot"></span> Demo environment <span class="banner-detail">· All
+      <div class="demo-banner"><span><span class="live-dot"></span> Classroom prototype <span class="banner-detail">· All
             student records are fictional</span></span><span id="staff-campus-banner">School view</span></div>
       <header class="topbar">
         <div class="breadcrumb">Attendance staff <span>/</span> <strong>School overview</strong></div><span
@@ -297,7 +336,7 @@
             <p>Try another date or status filter.</p>
           </div>
           <div class="panel-footnote"><span class="live-dot"></span> A note review decision does not automatically
-            change attendance status. Only assigned students for this demo school appear here.</div>
+            change attendance status. Only students at your assigned schools appear here.</div>
         </section>
         <footer class="page-footer"><span>SchoolNote · Attendance staff</span><span>School absence and review
             records</span></footer>
@@ -312,6 +351,7 @@
       </div><button id="close-staff-review" class="close-button" aria-label="Close review">×</button>
     </div>
     <div id="staff-note-meta" class="note-meta"></div>
+    <p id="staff-note-source" class="note-source"></p>
     <section class="comparison-block" aria-labelledby="date-comparison-title">
       <h3 id="date-comparison-title">Submitted dates and school attendance</h3>
       <div id="staff-date-comparison" class="table-scroll"></div>
@@ -339,12 +379,165 @@
       </div><button id="close-note" class="close-button" aria-label="Close note">×</button>
     </div>
     <div id="note-meta" class="note-meta"></div>
+    <p id="note-source" class="note-source"></p>
     <div id="note-preview" class="note-preview"></div>
     <div class="dialog-footer"><span>Fictional classroom sample</span><a id="download-note" class="button primary"
         href="#" download>Download note</a></div>
   </dialog>
+  <div id="admin-portal" class="app-shell staff-shell" hidden>
+    <aside class="sidebar" aria-label="Administrator navigation">
+      <a class="brand" href="/"><span class="brand-mark">S<span>·</span></span><span>SchoolNote</span></a>
+      <p class="sidebar-label">ADMINISTRATOR</p>
+      <nav><button type="button" class="nav-link" data-admin-tab="users"><svg class="icon"><use href="#i-home" /></svg> User accounts</button><button type="button" class="nav-link" data-admin-tab="audit"><svg class="icon"><use href="#i-clock" /></svg> Activity log</button></nav>
+      <div class="profile"><span id="admin-avatar" class="avatar"></span>
+        <div><strong id="admin-name"></strong><small>Administrator</small></div>
+      </div>
+      <button class="switch-button" data-action="password">Change password</button>
+      <button class="switch-button" data-action="sign-out">Sign out <span aria-hidden="true">↗</span></button>
+    </aside>
+    <div class="workspace">
+      <div class="demo-banner"><span><span class="live-dot"></span> Classroom prototype <span class="banner-detail">·
+            Use fictional information only</span></span></div>
+      <main id="admin-main" tabindex="-1">
+        <div id="admin-error" class="error error-banner" role="alert" tabindex="-1" hidden></div>
+        <div id="admin-secret" class="submit-success" role="status" tabindex="-1" hidden></div>
+        <section id="admin-users-view">
+          <div class="records-panel">
+            <div class="records-heading">
+              <div>
+                <h2>User accounts</h2>
+                <p id="admin-count" role="status"></p>
+              </div>
+              <div class="button-row">
+                <input id="admin-search" class="table-search" type="search" placeholder="Search name or email"
+                  aria-label="Search accounts">
+                <button id="admin-new" class="button primary" type="button">Add account</button>
+              </div>
+            </div>
+            <div id="admin-users" class="table-scroll" tabindex="0" aria-label="User accounts"></div>
+          </div>
+        </section>
+        <section id="admin-audit-view" hidden>
+          <div class="records-panel">
+            <div class="records-heading">
+              <div>
+                <h2>Activity log</h2>
+                <p>The 100 most recent sign-in, account and provider events.</p>
+              </div>
+            </div>
+            <div id="admin-audit" class="table-scroll" tabindex="0" aria-label="Activity log"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <dialog id="user-dialog" class="form-dialog" aria-labelledby="user-dialog-title">
+    <div class="dialog-header">
+      <h2 id="user-dialog-title">Account</h2><button id="close-user" class="close-button" type="button"
+        aria-label="Close account form">×</button>
+    </div>
+    <form id="user-form" class="dialog-body" novalidate>
+      <p id="user-error" class="error" role="alert" tabindex="-1" hidden></p>
+      <div class="submit-grid">
+        <div class="field"><label for="user-first">First name</label><input id="user-first" maxlength="60"></div>
+        <div class="field"><label for="user-last">Last name</label><input id="user-last" maxlength="60"></div>
+        <div class="field"><label for="user-email">Email (used to sign in)</label><input id="user-email" type="email"
+            maxlength="254" autocomplete="off"></div>
+        <div class="field"><label for="user-phone">Phone</label><input id="user-phone" maxlength="30"></div>
+        <div class="field"><label for="user-role">Role</label><select id="user-role">
+            <option value="attendance_staff">Attendance staff</option>
+            <option value="admin">Administrator</option>
+            <option value="doctor">Doctor</option>
+            <option value="parent">Parent</option>
+          </select></div>
+        <label class="check-row"><input id="user-active" type="checkbox"> Account is active</label>
+      </div>
+      <fieldset id="user-campuses-field" class="check-list">
+        <legend>Assigned schools</legend>
+        <div id="user-campuses"></div>
+      </fieldset>
+      <fieldset id="user-students-field" class="check-list">
+        <legend>Linked children. Confirm the relationship before saving.</legend>
+        <div id="user-students"></div>
+      </fieldset>
+      <div id="user-doctor-field" class="submit-grid">
+        <div class="field"><label for="user-clinic">Clinic</label><input id="user-clinic" maxlength="100"></div>
+        <div class="field"><label for="user-license">License number</label><input id="user-license" maxlength="50">
+        </div>
+        <p class="submit-hint submit-full">Check the license with the issuing board before creating the account.
+          SchoolNote does not verify it automatically.</p>
+      </div>
+      <div class="button-row"><button id="user-save" class="button primary" type="submit">Save account</button>
+        <button id="user-reset" class="button warning" type="button">Reset password</button></div>
+    </form>
+  </dialog>
+  <div id="doctor-portal" class="app-shell staff-shell" hidden>
+    <aside class="sidebar" aria-label="Healthcare provider navigation">
+      <a class="brand" href="/"><span class="brand-mark">S<span>·</span></span><span>SchoolNote</span></a>
+      <p class="sidebar-label">HEALTHCARE PROVIDER</p>
+      <nav><a class="nav-link active" href="/" aria-current="page"><svg class="icon"><use href="#i-note" /></svg> Submit documents</a></nav>
+      <div class="profile"><span id="doctor-avatar" class="avatar"></span>
+        <div><strong id="doctor-name"></strong><small>Healthcare provider</small></div>
+      </div>
+      <button class="switch-button" data-action="password">Change password</button>
+      <button class="switch-button" data-action="sign-out">Sign out <span aria-hidden="true">↗</span></button>
+    </aside>
+    <div class="workspace">
+      <div class="demo-banner"><span><span class="live-dot"></span> Classroom prototype <span class="banner-detail">·
+            Use fictional information only</span></span></div>
+      <main id="doctor-main" tabindex="-1">
+        <div id="doctor-error" class="error error-banner" role="alert" tabindex="-1" hidden></div>
+        <section class="submit-panel" aria-labelledby="doctor-title">
+          <h2 id="doctor-title">Submit a document</h2>
+          <p id="doctor-profile" class="submit-intro"></p>
+          <div id="doctor-success" class="submit-success" role="status" tabindex="-1" hidden></div>
+          <form id="doctor-code-form" class="inline-form">
+            <div class="field"><label for="doctor-code">Code from the parent or guardian</label><input id="doctor-code"
+                maxlength="40" autocomplete="off" placeholder="XXXXX-XXXXX" required></div>
+            <button class="button secondary" type="submit">Find student</button>
+          </form>
+          <form id="doctor-note-form" hidden novalidate>
+            <p id="doctor-student" class="student-confirm"></p>
+            <fieldset class="method-choice">
+              <legend>What are you sending?</legend>
+              <label class="method-option"><input type="radio" name="doctor-method" value="scan" checked><span><strong>
+                    Upload a document</strong><small>A signed note as PDF, PNG, or JPEG.</small></span></label>
+              <label class="method-option"><input type="radio" name="doctor-method" value="template"><span><strong>Write
+                    a note</strong><small>SchoolNote adds your name, clinic and license.</small></span></label>
+            </fieldset>
+            <div class="submit-grid">
+              <div class="field"><label for="doctor-start">First day missed</label><input id="doctor-start" type="date">
+              </div>
+              <div class="field"><label for="doctor-end">Last day missed</label><input id="doctor-end" type="date"></div>
+              <div id="doctor-scan-field" class="field submit-full"><label for="doctor-file">Document, up to 5
+                  MB</label><input id="doctor-file" type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"></div>
+              <div id="doctor-reason-field" class="field submit-full" hidden><label for="doctor-reason">Provider
+                  statement</label><textarea id="doctor-reason" maxlength="1000" rows="4"
+                  placeholder="State what the school needs. Leave out diagnoses and other unnecessary medical details."></textarea>
+              </div>
+            </div>
+            <label class="check-row"><input id="doctor-confirm" type="checkbox"> I confirm this is the correct student and
+              that I am authorized to send this document.</label>
+            <div class="button-row"><button id="doctor-send" class="button primary" type="submit">Send to
+                school</button><button id="doctor-cancel" class="button secondary" type="button">Use another
+                code</button></div>
+          </form>
+        </section>
+        <section class="records-panel doctor-history">
+          <div class="records-heading">
+            <div>
+              <h2>Your submissions</h2>
+              <p id="doctor-count" role="status"></p>
+            </div>
+          </div>
+          <div id="doctor-notes" class="table-scroll" tabindex="0" aria-label="Your submitted documents"></div>
+        </section>
+      </main>
+    </div>
+  </div>
   <noscript>
-    <p class="error">Enable JavaScript to use the parent portal.</p>
+    <p class="error">Enable JavaScript to use SchoolNote.</p>
   </noscript>
 </body>
 
