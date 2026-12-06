@@ -1,5 +1,7 @@
 # Task 5 — School attendance view and review handoff
 
+> **Later change:** the demo role selector and `/api/demo/login` described below were replaced by password sign-in, user management and a doctor portal. See `README.md` for the current sign-in and HTTP contract.
+
 ## Purpose
 
 Task 5 in the initial plan is: “Develop the interface that allows the school to see all the kids status and absences.” This branch adds a runnable attendance staff view to the existing SchoolNote classroom prototype. It builds on the Python standard-library server, vanilla JavaScript frontend, and SQLite demo used by Task 4.
