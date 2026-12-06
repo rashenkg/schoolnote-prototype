@@ -8,6 +8,11 @@ from server import connect, PortalServer
 
 
 class DatabaseIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # The local database is not committed, so create it on a fresh checkout.
+        initialize_demo(ROOT / "data" / DEMO_FILENAME)
+
     def setUp(self):
         self.db_path = ROOT / "data" / DEMO_FILENAME
 
@@ -21,7 +26,8 @@ class DatabaseIntegrationTests(unittest.TestCase):
                 "campus", "users", "campus_user_assoc", "students",
                 "parent_student_assoc", "absences", "notes", "note_metadata",
                 "note_review_history", "absence_note_assoc", "note_claimed_dates",
-                "schoolnote_demo_marker",
+                "schoolnote_demo_marker", "accounts", "auth_sessions", "audit_log",
+                "doctor_profiles", "provider_codes", "note_provider",
             }
             self.assertTrue(expected_tables.issubset(tables), f"Missing tables: {expected_tables - tables}")
 

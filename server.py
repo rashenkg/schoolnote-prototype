@@ -1,92 +1,33 @@
 #!/usr/bin/env python3
-"""SchoolNote Tasks 2, 4 and 5: local classroom demo, Python standard library only.
+"""SchoolNote: parent, attendance staff, doctor and administrator portals.
 
-Run: python3 server.py
-This server deliberately binds ONLY to 127.0.0.1. Demo account selection is
-not real authentication. Do not deploy it or use it with real student data.
+Run: python3 manage.py demo-accounts   (once, prints temporary passwords)
+     python3 server.py
+This server deliberately binds ONLY to 127.0.0.1 and has no HTTPS. It is a
+classroom prototype: do not deploy it or use it with real student data.
 """
 import argparse
-import base64
-from contextlib import contextmanager
-import hashlib
 import hmac
 import json
 import re
-import secrets
 import sqlite3
-import time
-from datetime import date, datetime, timedelta, timezone
-from http.cookies import SimpleCookie
+from datetime import date, datetime, timezone
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import admin
+import auth
+import doctor
+from common import (APIError, MAX_UPLOAD_BYTES, connect, insert_note, single_line_field,
+                    submission_dates, text_field, uploaded_note)
 from seed_demo import ROOT, DEMO_FILENAME, initialize_demo
 
-COOKIE = "schoolnote_demo_session"
 STATUSES = {"excused", "pending", "unexcused"}
-SESSION_SECONDS = 8 * 60 * 60
-MAX_BODY = 2048
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+MAX_BODY = 8192
 # Base64 grows a file by a third; the rest leaves room for the other JSON fields.
 MAX_SUBMISSION_BODY = MAX_UPLOAD_BYTES * 4 // 3 + 8192
-MAX_NOTE_RANGE_DAYS = 31
-# The type comes from the file's first bytes, never its name or the browser.
-UPLOAD_TYPES = (
-    (b"%PDF-", "application/pdf", ".pdf"),
-    (b"\x89PNG\r\n\x1a\n", "image/png", ".png"),
-    (b"\xff\xd8\xff", "image/jpeg", ".jpg"),
-)
-
-
-class APIError(Exception):
-    def __init__(self, status, message):
-        self.status, self.message = status, message
-
-
-@contextmanager
-def connect(path):
-    db = sqlite3.connect(path)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA foreign_keys = ON")
-    try:
-        with db:
-            yield db
-    finally:
-        db.close()
-
-
-def session_token(user_id, secret, role="parent"):
-    payload = f"{role}:{user_id}:{int(time.time()) + SESSION_SECONDS}".encode()
-    encoded = base64.urlsafe_b64encode(payload).decode().rstrip("=")
-    signature = hmac.new(secret, encoded.encode(), hashlib.sha256).hexdigest()
-    return encoded + "." + signature
-
-
-def session_identity(cookie_header, secret):
-    try:
-        jar = SimpleCookie()
-        jar.load(cookie_header or "")
-        token = jar[COOKIE].value
-        encoded, signature = token.split(".", 1)
-        expected = hmac.new(secret, encoded.encode(), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(signature, expected):
-            return None
-        role, user_id, expires = base64.urlsafe_b64decode(
-            encoded + "=" * (-len(encoded) % 4)).decode().split(":")
-        return (int(user_id), role) if int(expires) > time.time() else None
-    except (KeyError, ValueError, UnicodeError):
-        return None
-
-
-def session_parent(cookie_header, secret):
-    identity = session_identity(cookie_header, secret)
-    return identity[0] if identity and identity[1] == "parent" else None
-
-
-def session_staff(cookie_header, secret):
-    identity = session_identity(cookie_header, secret)
-    return identity[0] if identity and identity[1] == "attendance_staff" else None
 
 
 def get_children(db, parent_id):
@@ -219,41 +160,6 @@ def get_note(db, parent_id, note_id):
     return result
 
 
-def text_field(payload, key, label, limit):
-    value = payload.get(key)
-    if not isinstance(value, str) or not value.strip():
-        raise APIError(400, f"Enter {label}.")
-    value = value.strip()
-    if len(value) > limit:
-        raise APIError(400, f"{label.capitalize()} must be {limit} characters or fewer.")
-    return value
-
-
-def single_line_field(payload, key, label, limit):
-    # Collapsing line breaks stops a name from faking extra lines in the note.
-    return " ".join(text_field(payload, key, label, limit).split())
-
-
-def submission_dates(payload):
-    """Return each school weekday from start_date to end_date, inclusive."""
-    try:
-        start, end = date.fromisoformat(payload["start_date"]), date.fromisoformat(payload["end_date"])
-        if start.isoformat() != payload["start_date"] or end.isoformat() != payload["end_date"]:
-            raise ValueError
-    except (KeyError, TypeError, ValueError):
-        raise APIError(400, "Use valid start and end dates in YYYY-MM-DD format.") from None
-    if start > end:
-        raise APIError(400, "The start date must be on or before the end date.")
-    span = (end - start).days + 1
-    if span > MAX_NOTE_RANGE_DAYS:
-        raise APIError(400, f"A note can cover at most {MAX_NOTE_RANGE_DAYS} days.")
-    days = [start + timedelta(days=offset) for offset in range(span)]
-    weekdays = [day.isoformat() for day in days if day.weekday() < 5]
-    if not weekdays:
-        raise APIError(400, "Choose at least one school weekday.")
-    return weekdays
-
-
 def template_note(payload, note_type, student, parent, dates, submitted_at):
     """Generate the note text on the server so its layout cannot be altered."""
     reason = text_field(payload, "reason", "the reason", 1000)
@@ -280,24 +186,6 @@ def template_note(payload, note_type, student, parent, dates, submitted_at):
     lines += [f"Submitted by: {parent['user_fname']} {parent['user_lname']}",
               f"Submitted on: {submitted_at}", ""]
     return "\n".join(lines).encode("utf-8"), f"{note_type}_note_{dates[0]}.txt", "text/plain"
-
-
-def uploaded_note(payload):
-    file_data, filename = payload.get("file_data"), payload.get("filename")
-    if not isinstance(file_data, str) or not isinstance(filename, str):
-        raise APIError(400, "Choose a PDF, PNG, or JPEG file.")
-    try:
-        content = base64.b64decode(file_data, validate=True)
-    except ValueError:
-        raise APIError(400, "The file could not be read. Choose it again.") from None
-    if len(content) > MAX_UPLOAD_BYTES:
-        raise APIError(413, "The file must be 5 MB or smaller.")
-    for signature, mime_type, extension in UPLOAD_TYPES:
-        if content.startswith(signature):
-            stem = Path(filename.replace("\\", "/")).stem
-            safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", stem).strip("_")[:80]
-            return content, (safe_stem or "scanned_note") + extension, mime_type
-    raise APIError(400, "Choose a PDF, PNG, or JPEG file.")
 
 
 def create_note(db, parent_id, payload):
@@ -329,30 +217,8 @@ def create_note(db, parent_id, payload):
         raise APIError(400, "Choose a template or an uploaded scan.")
 
     db.execute("BEGIN IMMEDIATE")
-    marks = ",".join("?" for _ in dates)
-    absences = db.execute(f"""SELECT absence_id, absence_date FROM absences
-        WHERE student_id = ? AND absence_date IN ({marks}) ORDER BY absence_date""",
-        [student_id, *dates]).fetchall()
-    # Every note view reaches notes through a linked absence, so a note with no
-    # link would be invisible. Attendance records belong to the school, so this
-    # route refuses the note instead of creating absences.
-    if not absences:
-        raise APIError(409, "The school has no absence on record for this child on those dates. "
-                            "Check the dates or contact the attendance office.")
-    note_id = db.execute("INSERT INTO notes (user_id, campus_id, note) VALUES (?, ?, ?)",
-                         (parent_id, student["campus_id"], content)).lastrowid
-    db.execute("""INSERT INTO note_metadata
-        (note_id, note_type, review_status, submitted_at, filename, mime_type)
-        VALUES (?, ?, 'pending', ?, ?, ?)""", (note_id, note_type, submitted_at, filename, mime_type))
-    db.executemany("INSERT INTO note_claimed_dates (note_id, claimed_date) VALUES (?, ?)",
-                   [(note_id, day) for day in dates])
-    db.executemany("INSERT INTO absence_note_assoc (absence_id, note_id) VALUES (?, ?)",
-                   [(absence["absence_id"], note_id) for absence in absences])
-    linked = [absence["absence_date"] for absence in absences]
-    return {"note_id": note_id, "note_type": note_type, "review_status": "pending",
-            "submitted_at": submitted_at, "filename": filename, "mime_type": mime_type,
-            "claimed_dates": dates, "linked_dates": linked,
-            "unmatched_dates": [day for day in dates if day not in linked]}
+    return insert_note(db, parent_id, student, note_type, dates, submitted_at,
+                       (content, filename, mime_type))
 
 
 def staff_campuses(db, staff_id):
@@ -360,7 +226,7 @@ def staff_campuses(db, staff_id):
         FROM campus_user_assoc WHERE user_id = ? AND role = 'attendance_staff'
         ORDER BY campus_id""", (staff_id,))]
     if not campuses:
-        raise APIError(403, "This demo account is not assigned to a school.")
+        raise APIError(403, "This account is not assigned to a school.")
     return campuses
 
 
@@ -468,6 +334,7 @@ def get_staff_note(db, staff_id, note_id, include_blob=False):
         u.user_fname AS reviewer_fname, u.user_lname AS reviewer_lname
         FROM note_review_history h JOIN users u ON u.user_id = h.reviewer_user_id
         WHERE h.note_id = ? ORDER BY h.review_id DESC""", (note_id,))]
+    result["provider"] = doctor.provider_for_note(db, note_id)
     return result
 
 
@@ -476,12 +343,22 @@ class PortalServer(ThreadingHTTPServer):
 
     def __init__(self, address, db_path):
         self.db_path = Path(db_path)
-        self.secret = secrets.token_bytes(32)
         super().__init__(address, PortalHandler)
+
+
+STATIC = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/admin.js": ("admin.js", "text/javascript; charset=utf-8"),
+    "/doctor.js": ("doctor.js", "text/javascript; charset=utf-8"),
+    "/style.css": ("style.css", "text/css; charset=utf-8"),
+}
 
 
 class PortalHandler(BaseHTTPRequestHandler):
     server_version = "SchoolNoteDemo"
+    # Drop clients that stall mid-request instead of holding a thread forever.
+    timeout = 30
 
     def respond(self, code, data, content_type="application/json; charset=utf-8", extra=None):
         if isinstance(data, (dict, list)):
@@ -503,6 +380,12 @@ class PortalHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def send_document(self, content, filename, mime_type, query):
+        safe_name = re.sub(r"[^a-zA-Z0-9_.-]", "_", filename)[-100:]
+        disposition = "inline" if query.get("view", [""])[0] == "1" else "attachment"
+        self.respond(200, bytes(content), mime_type, {
+            "Content-Disposition": f'{disposition}; filename="{safe_name or "note"}"'})
+
     def validate_local_request(self, mutation=False):
         port = self.server.server_port
         allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -514,193 +397,286 @@ class PortalHandler(BaseHTTPRequestHandler):
         if mutation and self.headers.get("Sec-Fetch-Site") == "cross-site":
             raise APIError(403, "This request must come from the local demo.")
 
-    def require_parent(self, db):
-        parent = session_parent(self.headers.get("Cookie"), self.server.secret)
-        if parent is None or not db.execute("""SELECT 1 FROM campus_user_assoc
-                WHERE user_id = ? AND role = 'parent'""", (parent,)).fetchone():
-            raise APIError(401, "Choose a demo account to continue.")
-        return parent
+    def session_cookie(self):
+        try:
+            jar = SimpleCookie()
+            jar.load(self.headers.get("Cookie") or "")
+            return jar[auth.COOKIE].value
+        except (KeyError, CookieError):
+            return ""
 
-    def require_staff(self, db):
-        staff = session_staff(self.headers.get("Cookie"), self.server.secret)
-        if staff is None or not db.execute("""SELECT 1 FROM campus_user_assoc
-                WHERE user_id = ? AND role = 'attendance_staff'""", (staff,)).fetchone():
-            raise APIError(401, "Choose an attendance staff demo account to continue.")
-        staff_campuses(db, staff)
-        return staff
+    def cookie_header(self, token):
+        age = auth.SESSION_SECONDS if token else 0
+        return {"Set-Cookie":
+                f"{auth.COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}"}
+
+    def require(self, db, role=None):
+        """Return the signed-in account, enforcing role and any pending password change."""
+        session = auth.load_session(db, self.session_cookie())
+        if session is None:
+            raise APIError(401, "Sign in to continue.")
+        if session["must_change_password"]:
+            raise APIError(403, "Change your temporary password to continue.")
+        if role and session["role"] != role:
+            raise APIError(403, "Your account does not have access to this page.")
+        return session
 
     def do_GET(self):
         try:
             self.validate_local_request()
             url = urlsplit(self.path)
             path, query = url.path, parse_qs(url.query, keep_blank_values=True)
-            static = {
-                "/": ("index.html", "text/html; charset=utf-8"),
-                "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-                "/style.css": ("style.css", "text/css; charset=utf-8"),
-            }
-            if path in static:
-                filename, mime = static[path]
+            if path in STATIC:
+                filename, mime = STATIC[path]
                 return self.respond(200, (ROOT / "web" / filename).read_bytes(), mime)
             if not path.startswith("/api/"):
                 raise APIError(404, "Page not found.")
             with connect(self.server.db_path) as db:
                 if path == "/api/session":
-                    identity = session_identity(self.headers.get("Cookie"), self.server.secret)
-                    parent = staff = None
-                    if identity and identity[1] == "parent" and db.execute(
-                            "SELECT 1 FROM campus_user_assoc WHERE user_id = ? AND role = 'parent'",
-                            (identity[0],)).fetchone():
-                        parent = db.execute("""SELECT user_id, user_fname, user_lname
-                            FROM users WHERE user_id = ?""", (identity[0],)).fetchone()
-                    elif identity and identity[1] == "attendance_staff" and db.execute(
-                            "SELECT 1 FROM campus_user_assoc WHERE user_id = ? AND role = 'attendance_staff'",
-                            (identity[0],)).fetchone():
-                        staff = db.execute("""SELECT user_id, user_fname, user_lname
-                            FROM users WHERE user_id = ?""", (identity[0],)).fetchone()
-                    accounts = [dict(r) for r in db.execute("""SELECT DISTINCT u.user_id,
-                        u.user_fname, u.user_lname FROM users u JOIN campus_user_assoc a
-                        ON a.user_id = u.user_id WHERE a.role = 'parent' ORDER BY u.user_id""")]
-                    staff_accounts = [dict(r) for r in db.execute("""SELECT DISTINCT u.user_id,
-                        u.user_fname, u.user_lname FROM users u JOIN campus_user_assoc a
-                        ON a.user_id = u.user_id WHERE a.role = 'attendance_staff' ORDER BY u.user_id""")]
-                    return self.respond(200, {"parent": dict(parent) if parent else None,
-                        "staff": dict(staff) if staff else None, "role": identity[1] if identity else None,
-                        "demo_accounts": accounts, "demo_staff_accounts": staff_accounts, "demo": True})
+                    session = auth.load_session(db, self.session_cookie())
+                    user = session and {key: session[key] for key in
+                                        ("user_id", "user_fname", "user_lname", "email", "role")}
+                    if user:
+                        user["must_change_password"] = bool(session["must_change_password"])
+                    return self.respond(200, {"user": user,
+                                              "csrf_token": session["csrf_token"] if session else None})
+                if path.startswith("/api/admin/"):
+                    return self.get_admin(db, path)
+                if path.startswith("/api/doctor/"):
+                    return self.get_doctor(db, path, query)
                 if path.startswith("/api/staff/"):
-                    staff_id = self.require_staff(db)
-                    if path == "/api/staff/overview":
-                        return self.respond(200, get_staff_overview(db, staff_id, query))
-                    match = re.fullmatch(r"/api/staff/notes/([0-9]+)(/file)?", path)
-                    if match:
-                        note = get_staff_note(db, staff_id, int(match[1]), include_blob=True)
-                        content = bytes(note.pop("note"))
-                        if match[2]:
-                            safe_name = re.sub(r"[^a-zA-Z0-9_.-]", "_", note["filename"])[-100:]
-                            view = query.get("view", [""])[0] == "1"
-                            disposition = "inline" if view else "attachment"
-                            return self.respond(200, content, note["mime_type"], {
-                                "Content-Disposition": f'{disposition}; filename="{safe_name or "note"}"'})
-                        note["preview_text"] = content.decode("utf-8", errors="replace") \
-                            if note["mime_type"] == "text/plain" else None
-                        note.pop("campus_id", None)
-                        return self.respond(200, {"note": note})
-                    raise APIError(404, "Page not found.")
-                parent = self.require_parent(db)
-                if path == "/api/children":
-                    return self.respond(200, {"children": get_children(db, parent)})
-                if path == "/api/absences":
-                    return self.respond(200, {"absences": get_absences(db, parent, query)})
-                if path == "/api/notes":
-                    return self.respond(200, {"notes": get_notes(db, parent, query)})
-                match = re.fullmatch(r"/api/notes/([0-9]+)(/file)?", path)
-                if match:
-                    note = get_note(db, parent, int(match[1]))
-                    content = bytes(note.pop("note"))
-                    if match[2]:
-                        safe_name = re.sub(r"[^a-zA-Z0-9_.-]", "_", note["filename"])[-100:]
-                        view = query.get("view", [""])[0] == "1"
-                        disposition = "inline" if view else "attachment"
-                        return self.respond(200, content, note["mime_type"], {
-                            "Content-Disposition": f'{disposition}; filename="{safe_name or "note"}"'})
-                    note["preview_text"] = content.decode("utf-8", errors="replace") \
-                        if note["mime_type"] == "text/plain" else None
-                    return self.respond(200, {"note": note})
-                raise APIError(404, "Page not found.")
+                    return self.get_staff(db, path, query)
+                return self.get_parent(db, path, query)
         except APIError as exc:
             self.respond(exc.status, {"error": exc.message})
         except (OSError, sqlite3.Error):
-            self.respond(500, {"error": "Could not read the demo. Check the Terminal and try again."})
+            self.respond(500, {"error": "Could not read the records. Check the Terminal and try again."})
 
-    def submit_note(self, length):
+    def get_admin(self, db, path):
+        self.require(db, "admin")
+        if path == "/api/admin/users":
+            return self.respond(200, {"users": admin.list_accounts(db)})
+        if path == "/api/admin/directory":
+            return self.respond(200, admin.directory(db))
+        if path == "/api/admin/audit":
+            return self.respond(200, {"entries": admin.audit_entries(db)})
+        raise APIError(404, "Page not found.")
+
+    def get_doctor(self, db, path, query):
+        user_id = self.require(db, "doctor")["user_id"]
+        if path == "/api/doctor/notes":
+            profile = dict(doctor.doctor_profile(db, user_id))
+            return self.respond(200, {"profile": profile, "notes": doctor.list_notes(db, user_id)})
+        match = re.fullmatch(r"/api/doctor/notes/([0-9]{1,18})/file", path)
+        if match:
+            row = doctor.get_file(db, user_id, int(match[1]))
+            return self.send_document(row["note"], row["filename"], row["mime_type"], query)
+        raise APIError(404, "Page not found.")
+
+    def get_staff(self, db, path, query):
+        staff_id = self.require(db, "attendance_staff")["user_id"]
+        if path == "/api/staff/overview":
+            return self.respond(200, get_staff_overview(db, staff_id, query))
+        match = re.fullmatch(r"/api/staff/notes/([0-9]{1,18})(/file)?", path)
+        if not match:
+            raise APIError(404, "Page not found.")
+        note = get_staff_note(db, staff_id, int(match[1]), include_blob=True)
+        content = bytes(note.pop("note"))
+        if match[2]:
+            return self.send_document(content, note["filename"], note["mime_type"], query)
+        note["preview_text"] = content.decode("utf-8", errors="replace") \
+            if note["mime_type"] == "text/plain" else None
+        note.pop("campus_id", None)
+        return self.respond(200, {"note": note})
+
+    def get_parent(self, db, path, query):
+        parent = self.require(db, "parent")["user_id"]
+        if path == "/api/children":
+            return self.respond(200, {"children": get_children(db, parent)})
+        if path == "/api/absences":
+            return self.respond(200, {"absences": get_absences(db, parent, query)})
+        if path == "/api/notes":
+            return self.respond(200, {"notes": get_notes(db, parent, query)})
+        if path == "/api/provider-codes":
+            return self.respond(200, {"codes": doctor.list_codes(db, parent)})
+        match = re.fullmatch(r"/api/notes/([0-9]{1,18})(/file)?", path)
+        if not match:
+            raise APIError(404, "Page not found.")
+        note = get_note(db, parent, int(match[1]))
+        content = bytes(note.pop("note"))
+        if match[2]:
+            return self.send_document(content, note["filename"], note["mime_type"], query)
+        note["preview_text"] = content.decode("utf-8", errors="replace") \
+            if note["mime_type"] == "text/plain" else None
+        note["provider"] = doctor.provider_for_note(db, note["note_id"])
+        return self.respond(200, {"note": note})
+
+    def read_json(self, length):
         try:
-            with connect(self.server.db_path) as db:
-                # Check the session before reading a body of up to several MB.
-                parent = self.require_parent(db)
-                try:
-                    payload = json.loads(self.rfile.read(length))
-                except ValueError:
-                    raise APIError(400, "Send a valid note submission.") from None
-                if not isinstance(payload, dict):
-                    raise APIError(400, "Send a valid note submission.")
-                note = create_note(db, parent, payload)
-        except sqlite3.Error:
-            raise APIError(500, "Could not save the note. Please try again.") from None
-        # Respond after the with block so success is only reported once committed.
-        self.respond(201, {"note": note})
+            payload = json.loads(self.rfile.read(length) or b"{}")
+        except (ValueError, RecursionError):
+            raise APIError(400, "Send a valid request.") from None
+        if not isinstance(payload, dict):
+            raise APIError(400, "Send a valid request.")
+        return payload
 
     def do_POST(self):
         try:
             self.validate_local_request(mutation=True)
-            review_match = re.fullmatch(r"/api/staff/notes/([0-9]+)/review", self.path)
-            if self.path not in ("/api/demo/login", "/api/logout", "/api/notes") and not review_match:
-                raise APIError(404, "Page not found.")
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-            except ValueError:
-                raise APIError(400, "Invalid request.") from None
-            limit = MAX_SUBMISSION_BODY if self.path == "/api/notes" else MAX_BODY
-            if length < 0 or length > limit:
-                raise APIError(413, "Request is too large.")
-            if self.path == "/api/logout":
-                self.rfile.read(length)
-                return self.respond(200, {"ok": True}, extra={
-                    "Set-Cookie": f"{COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
-            if self.headers.get_content_type() != "application/json":
-                raise APIError(415, "Send a JSON request.")
-            if self.path == "/api/notes":
-                return self.submit_note(length)
-            if review_match:
-                try:
-                    payload = json.loads(self.rfile.read(length))
-                    review_status = payload["review_status"]
-                    comment = payload["comment"].strip()
-                    note_id = int(review_match[1])
-                    if not isinstance(review_status, str) or not isinstance(comment, str):
-                        raise ValueError
-                except (ValueError, KeyError, TypeError, AttributeError):
-                    raise APIError(400, "Choose a review decision and enter a comment.") from None
-                if review_status not in {"approved", "rejected", "needs_correction"}:
-                    raise APIError(400, "Choose Approve, Reject, or Needs Correction.")
-                if not comment or len(comment) > 1000:
-                    raise APIError(400, "A comment of 1–1000 characters is required.")
-                with connect(self.server.db_path) as db:
-                    staff_id = self.require_staff(db)
-                    db.execute("BEGIN IMMEDIATE")
-                    note = get_staff_note(db, staff_id, note_id)
-                    current = note["review_status"]
-                    if current in {"approved", "accepted", "rejected"}:
-                        raise APIError(409, "Approved and Rejected notes are terminal.")
-                    reviewed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                    db.execute("UPDATE note_metadata SET review_status = ? WHERE note_id = ?",
-                               (review_status, note_id))
-                    db.execute("""INSERT INTO note_review_history
-                        (note_id, reviewer_user_id, review_status, comment, reviewed_at)
-                        VALUES (?, ?, ?, ?, ?)""",
-                        (note_id, staff_id, review_status, comment, reviewed_at))
-                    return self.respond(200, {"ok": True, "review_status": review_status,
-                        "comment": comment, "reviewed_at": reviewed_at})
-            try:
-                payload = json.loads(self.rfile.read(length))
-                parent = payload["user_id"]
-                role = payload.get("role", "parent")
-                if type(parent) is not int:
-                    raise ValueError
-                if role not in {"parent", "attendance_staff"}:
-                    raise ValueError
-            except (ValueError, KeyError, TypeError):
-                raise APIError(400, "Choose a valid demo account.") from None
-            with connect(self.server.db_path) as db:
-                if not db.execute("""SELECT 1 FROM campus_user_assoc
-                        WHERE user_id = ? AND role = ?""", (parent, role)).fetchone():
-                    raise APIError(400, "Choose a valid demo account.")
-            token = session_token(parent, self.server.secret, role)
-            self.respond(200, {"ok": True}, extra={"Set-Cookie":
-                f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_SECONDS}"})
+            self.route_post(self.path)
         except APIError as exc:
             self.respond(exc.status, {"error": exc.message})
         except sqlite3.Error:
-            self.respond(500, {"error": "Could not open the demo account."})
+            self.respond(500, {"error": "Could not save the change. Please try again."})
+
+    def route_post(self, path):
+        # (pattern, required role, handler). A None role means any signed-in account.
+        routes = (
+            (r"/api/auth/login", None, self.post_login),
+            (r"/api/logout", None, self.post_logout),
+            (r"/api/auth/password", None, self.post_password),
+            (r"/api/notes", "parent", self.post_note),
+            (r"/api/provider-codes", "parent", self.post_code),
+            (r"/api/provider-codes/([0-9]{1,18})/revoke", "parent", self.post_code_revoke),
+            (r"/api/doctor/lookup", "doctor", self.post_lookup),
+            (r"/api/doctor/notes", "doctor", self.post_doctor_note),
+            (r"/api/staff/notes/([0-9]{1,18})/review", "attendance_staff", self.post_review),
+            (r"/api/admin/users", "admin", self.post_user),
+            (r"/api/admin/users/([0-9]{1,18})", "admin", self.post_user_update),
+            (r"/api/admin/users/([0-9]{1,18})/reset-password", "admin", self.post_user_reset),
+        )
+        for pattern, role, handler in routes:
+            match = re.fullmatch(pattern, path)
+            if match:
+                break
+        else:
+            raise APIError(404, "Page not found.")
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise APIError(400, "Invalid request.") from None
+        upload = path in ("/api/notes", "/api/doctor/notes")
+        if length < 0 or length > (MAX_SUBMISSION_BODY if upload else MAX_BODY):
+            raise APIError(413, "Request is too large.")
+        if path == "/api/logout":
+            return handler(length)
+        if self.headers.get_content_type() != "application/json":
+            raise APIError(415, "Send a JSON request.")
+        if path == "/api/auth/login":
+            return handler(length)
+        # Check the session before reading a body of up to several MB.
+        with connect(self.server.db_path) as db:
+            if path == "/api/auth/password":
+                session = auth.load_session(db, self.session_cookie())
+                if session is None:
+                    raise APIError(401, "Sign in to continue.")
+            else:
+                session = self.require(db, role)
+        sent = self.headers.get("X-CSRF-Token", "")
+        if not hmac.compare_digest(sent.encode(), session["csrf_token"].encode()):
+            raise APIError(403, "Your page is out of date. Reload it and try again.")
+        handler(session, self.read_json(length), *[int(v) for v in match.groups()])
+
+    def post_login(self, length):
+        payload = self.read_json(length)
+        token = auth.login(self.server.db_path, payload.get("email"), payload.get("password"))
+        self.respond(200, {"ok": True}, extra=self.cookie_header(token))
+
+    def post_logout(self, length):
+        self.rfile.read(length)
+        with connect(self.server.db_path) as db:
+            session = auth.load_session(db, self.session_cookie())
+            if session:
+                auth.end_session(db, self.session_cookie())
+                auth.audit(db, "logout", session["user_id"])
+        self.respond(200, {"ok": True}, extra=self.cookie_header(""))
+
+    def post_password(self, session, payload):
+        # Wrong current passwords count toward ending the session, so an
+        # unattended browser cannot be used to guess it indefinitely.
+        try:
+            with connect(self.server.db_path) as db:
+                token = auth.change_password(db, session, payload)
+        except APIError as exc:
+            if exc.message == "The current password is incorrect.":
+                with connect(self.server.db_path) as db:
+                    auth.audit(db, "password_change_failed", session["user_id"])
+                    failures = db.execute("""SELECT count(*) FROM audit_log WHERE actor_user_id = ?
+                        AND action = 'password_change_failed' AND happened_at >= ?""",
+                        (session["user_id"], int(datetime.now().timestamp()) - auth.LOCK_SECONDS)
+                        ).fetchone()[0]
+                    if failures >= auth.MAX_FAILED_ATTEMPTS:
+                        auth.revoke_sessions(db, session["user_id"])
+            raise
+        self.respond(200, {"ok": True}, extra=self.cookie_header(token))
+
+    def write(self, action, status=200):
+        """Run one change in a transaction and answer only after it has committed."""
+        with connect(self.server.db_path) as db:
+            result = action(db)
+        self.respond(status, result)
+
+    def post_note(self, session, payload):
+        self.write(lambda db: {"note": create_note(db, session["user_id"], payload)}, 201)
+
+    def post_code(self, session, payload):
+        student_id = payload.get("student_id")
+        if type(student_id) is not int or not 0 < student_id < 2 ** 62:
+            raise APIError(400, "Choose a child.")
+        self.write(lambda db: doctor.create_code(db, session["user_id"], student_id), 201)
+
+    def post_code_revoke(self, session, _payload, code_id):
+        self.write(lambda db: doctor.revoke_code(db, session["user_id"], code_id) or {"ok": True})
+
+    def post_lookup(self, session, payload):
+        self.respond(200, {"student": doctor.lookup(self.server.db_path, session["user_id"], payload)})
+
+    def post_doctor_note(self, session, payload):
+        self.respond(201, {"note": doctor.submit(self.server.db_path, session["user_id"], payload)})
+
+    def post_user(self, session, payload):
+        def action(db):
+            db.execute("BEGIN IMMEDIATE")
+            return admin.create_account(db, session["user_id"], payload)
+        self.write(action, 201)
+
+    def post_user_update(self, session, payload, user_id):
+        def action(db):
+            db.execute("BEGIN IMMEDIATE")
+            return admin.update_account(db, session["user_id"], user_id, payload)
+        self.write(action)
+
+    def post_user_reset(self, session, _payload, user_id):
+        def action(db):
+            db.execute("BEGIN IMMEDIATE")
+            return admin.reset_password(db, session["user_id"], user_id)
+        self.write(action)
+
+    def post_review(self, session, payload, note_id):
+        review_status, comment = payload.get("review_status"), payload.get("comment")
+        if not isinstance(review_status, str) or not isinstance(comment, str):
+            raise APIError(400, "Choose a review decision and enter a comment.")
+        comment = comment.strip()
+        if review_status not in {"approved", "rejected", "needs_correction"}:
+            raise APIError(400, "Choose Approve, Reject, or Needs Correction.")
+        if not comment or len(comment) > 1000:
+            raise APIError(400, "A comment of 1–1000 characters is required.")
+
+        def action(db):
+            db.execute("BEGIN IMMEDIATE")
+            note = get_staff_note(db, session["user_id"], note_id)
+            if note["review_status"] in {"approved", "accepted", "rejected"}:
+                raise APIError(409, "Approved and Rejected notes are terminal.")
+            reviewed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            db.execute("UPDATE note_metadata SET review_status = ? WHERE note_id = ?",
+                       (review_status, note_id))
+            db.execute("""INSERT INTO note_review_history
+                (note_id, reviewer_user_id, review_status, comment, reviewed_at)
+                VALUES (?, ?, ?, ?, ?)""",
+                (note_id, session["user_id"], review_status, comment, reviewed_at))
+            return {"ok": True, "review_status": review_status, "comment": comment,
+                    "reviewed_at": reviewed_at}
+        self.write(action)
 
 
 def main():
@@ -712,11 +688,14 @@ def main():
         parser.error("Port must be between 1 and 65535.")
     db_path = Path(args.db) if args.db else ROOT / "data" / DEMO_FILENAME
     initialize_demo(db_path)
+    with connect(db_path) as db:
+        if not db.execute("SELECT 1 FROM accounts").fetchone():
+            print("\nNo accounts yet. In another terminal run: python3 manage.py demo-accounts")
     try:
         server = PortalServer(("127.0.0.1", args.port), db_path)
     except OSError as exc:
         parser.exit(1, f"Cannot start the demo: {exc}\nTry: python3 server.py --port 8001\n")
-    print(f"\nSchoolNote • Parent and attendance staff demo\nOpen http://127.0.0.1:{args.port}\n"
+    print(f"\nSchoolNote • local classroom prototype\nOpen http://127.0.0.1:{args.port}\n"
           f"Demo database: {db_path}\nFictional classroom demo only. Press Ctrl+C to stop.\n", flush=True)
     try:
         server.serve_forever()

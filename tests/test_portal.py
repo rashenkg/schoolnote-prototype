@@ -1,58 +1,12 @@
-import http.client
 import json
-import sys
-import tempfile
-import threading
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from seed_demo import initialize_demo
-from server import PortalHandler, PortalServer
+from support import ServerTestCase
 
 
-class QuietHandler(PortalHandler):
-    def log_message(self, *_args):
-        pass
-
-
-class PortalTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.temporary = tempfile.TemporaryDirectory()
-        cls.path = Path(cls.temporary.name) / "demo.sqlite3"
-        initialize_demo(cls.path)
-        cls.server = PortalServer(("127.0.0.1", 0), cls.path)
-        cls.server.RequestHandlerClass = QuietHandler
-        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
-        cls.thread.start()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.server.shutdown()
-        cls.server.server_close()
-        cls.thread.join(timeout=2)
-        cls.temporary.cleanup()
-
-    def request(self, path, method="GET", body=None, cookie=None, headers=None):
-        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
-        request_headers = dict(headers or {})
-        if body is not None:
-            body = json.dumps(body)
-            request_headers["Content-Type"] = "application/json"
-        if cookie:
-            request_headers["Cookie"] = cookie
-        connection.request(method, path, body=body, headers=request_headers)
-        response = connection.getresponse()
-        payload = response.read()
-        result = (response.status, dict(response.getheaders()), payload)
-        connection.close()
-        return result
-
+class PortalTests(ServerTestCase):
     def login(self, parent):
-        status, headers, _ = self.request("/api/demo/login", "POST", {"user_id": parent})
-        self.assertEqual(status, 200)
-        return headers["Set-Cookie"].split(";", 1)[0]
+        return super().login({1: "maria", 2: "daniel"}[parent])
 
     def data(self, path, parent=1):
         status, _, payload = self.request(path, cookie=self.login(parent))
