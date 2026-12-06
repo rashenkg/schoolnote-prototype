@@ -1,0 +1,38 @@
+{
+  "absences": [
+    {
+      "absence_id": 2,
+      "absence_date": "2026-10-08",
+      "status": "excused",
+      "student_id": 101,
+      "student_fname": "Noah",
+      "student_lname": "Bennett",
+      "grade": "8",
+      "campus_name": "Maple Grove School",
+      "notes": [
+        {
+          "note_id": 1002,
+          "note_type": "parent",
+          "review_status": "approved"
+        }
+      ]
+    },
+    {
+      "absence_id": 3,
+      "absence_date": "2026-10-07",
+      "status": "excused",
+      "student_id": 101,
+      "student_fname": "Noah",
+      "student_lname": "Bennett",
+      "grade": "8",
+      "campus_name": "Maple Grove School",
+      "notes": [
+        {
+          "note_id": 1002,
+          "note_type": "parent",
+          "review_status": "approved"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="SchoolNote absence records and attendance review portal.">
+  <title>SchoolNote</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-home" viewBox="0 0 24 24">
+      <path d="m3 10 9-7 9 7v11h-6v-7H9v7H3Z" />
+    </symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M16 3v4M8 3v4M3 11h18M8 15h2M14 15h2" />
+    </symbol>
+    <symbol id="i-note" viewBox="0 0 24 24">
+      <path d="M14 3H5v18h14V8Z M14 3v6h5M8 13h8M8 17h5" />
+    </symbol>
+    <symbol id="i-help" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.3 9a2.7 2.7 0 0 1 5.4 0c0 2-2.7 2-2.7 4M12 16v1" />
+    </symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24">
+      <path d="M5 12h14m-5-5 5 5-5 5" />
+    </symbol>
+    <symbol id="i-search" viewBox="0 0 24 24">
+      <circle cx="10" cy="10" r="6" />
+      <path d="m15 15 6 6" />
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="m5 12 4 4 10-10" />
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 6v6l4 2" />
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v8M8 12h8" />
+    </symbol>
+  </svg>
+
+  <section id="login" class="login-page" hidden>
+    <div class="login-story">
+      <div class="brand"><span class="brand-mark">S<span>·</span></span><span>SchoolNote</span></div>
+      <p class="eyebrow light">SCHOOL ABSENCE PORTAL</p>
+      <h1>Every school day.<br>A little more clarity.</h1>
+      <p>Explore fictional absence records from the parent and attendance staff views.</p>
+      <div class="login-illustration" aria-hidden="true">
+        <div class="mini-calendar"><span>OCTOBER</span><strong>26</strong><small>One place to keep track.</small></div>
+        <div class="mini-check"><svg class="icon">
+            <use href="#i-check" />
+          </svg> Note received</div>
+      </div>
+      <small>Fictional demonstration environment</small>
+    </div>
+    <div class="login-form-wrap">
+      <div class="login-form">
+        <span class="pill">DEMO ENVIRONMENT</span>
+        <h2>Welcome to SchoolNote.</h2>
+        <p>This demo uses fictional records. Choose a role and account to continue.</p>
+        <form id="login-form">
+          <label for="demo-role">Demo role</label>
+          <select id="demo-role">
+            <option value="parent">Parent</option>
+            <option value="attendance_staff">Attendance staff</option>
+          </select>
+          <label for="account" id="account-label">Demo parent</label>
+          <select id="account" required></select>
+          <button class="button primary wide" type="submit">Open demo portal <svg class="icon">
+              <use href="#i-arrow" />
+            </svg></button>
+        </form>
+        <p class="demo-disclaimer">Demo account selection is not a real sign-in. Use this prototype with sample data
+          only.</p>
+        <p id="login-error" class="error" role="alert" hidden></p>
+      </div>
+    </div>
+  </section>
+
+  <div id="portal" class="app-shell" hidden>
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="#absences"><span class="brand-mark">S<span>·</span></span><span>SchoolNote</span></a>
+      <p class="sidebar-label">PARENT PORTAL</p>
+      <nav>
+        <a class="nav-link" href="#absences" data-view="absences"><svg class="icon">
+            <use href="#i-calendar" />
+          </svg> Absence history</a>
+        <a class="nav-link" href="#notes" data-view="notes"><svg class="icon">
+            <use href="#i-note" />
+          </svg> Submitted notes</a>
+        <a class="nav-link" href="#submit" data-view="submit"><svg class="icon">
+            <use href="#i-plus" />
+          </svg> Submit a note</a>
+      </nav>
+      <div class="profile"><span id="profile-avatar" class="avatar parent"></span>
+        <div><strong id="profile-name"></strong><small>Demo parent account</small></div>
+      </div>
+      <button id="switch-account" class="switch-button">Switch demo account <span aria-hidden="true">↗</span></button>
+    </aside>
+
+    <div class="workspace">
+      <div class="demo-banner"><span><span class="live-dot"></span> Demo environment <span class="banner-detail">· All
+            family records are fictional</span></span><span>Fall 2026</span></div>
+      <header class="topbar">
+        <div class="breadcrumb">Parent portal <span>/</span> <strong id="breadcrumb">Absence history</strong></div><span
+          class="term-label">SCHOOL TERM <strong>Sep – Oct 2026</strong></span>
+      </header>
+      <main id="main" tabindex="-1">
+        <div id="global-error" class="error error-banner" role="alert" hidden></div>
+        <div id="record-area">
+          <form id="filters" class="filters" aria-label="Search attendance records">
+            <div class="field search-field"><label for="search">Student name</label>
+              <div class="input-icon"><svg class="icon">
+                  <use href="#i-search" />
+                </svg><input id="search" type="search" placeholder="Search your children" maxlength="100"></div>
+            </div>
+            <div class="field"><label for="start-date">From</label><input id="start-date" type="date"></div>
+            <div class="field"><label for="end-date">To</label><input id="end-date" type="date"></div>
+            <div class="field"><label for="status">Attendance status</label><select id="status">
+                <option value="">All statuses</option>
+                <option value="excused">Excused</option>
+                <option value="pending">Pending review</option>
+                <option value="unexcused">Unexcused</option>
+              </select></div>
+            <button type="button" id="reset-filters" class="reset-button">Reset</button>
+            <p class="filter-caption">Dates refer to days missed. Counts reflect the active filters.</p>
+          </form>
+          <div id="summary" class="summary-grid" aria-label="Filtered attendance summary"></div>
+          <section class="records-panel" aria-labelledby="records-title">
+            <div class="records-heading">
+              <div>
+                <h2 id="records-title">Absence history</h2>
+                <p id="records-count" role="status" aria-live="polite">Loading records…</p>
+              </div>
+              <div class="sort-field"><label class="sr-only" for="sort">Sort records</label><select id="sort">
+                  <option value="newest">Newest first</option>
+                  <option value="oldest">Oldest first</option>
+                </select></div>
+            </div>
+            <div id="records" class="table-scroll" tabindex="0" aria-label="Records table"></div>
+            <div id="empty" class="empty-state" hidden><svg class="icon">
+                <use href="#i-calendar" />
+              </svg>
+              <h3>No records in this view.</h3>
+              <p>Try another child or adjust your filters.</p><button id="empty-reset" class="button secondary">Reset
+                filters</button>
+            </div>
+            <div class="panel-footnote"><span class="live-dot"></span> Attendance status is set by the school. A
+              submitted note does not automatically excuse an absence.</div>
+          </section>
+        </div>
+
+        <section id="submit" class="submit-panel" hidden aria-labelledby="submit-title">
+          <h2 id="submit-title">New absence note</h2>
+          <p class="submit-intro">Use fictional information only. The school reviews each note and sets the attendance
+            status.</p>
+          <div id="submit-success" class="submit-success" role="status" tabindex="-1" hidden></div>
+          <div id="submit-error" class="error error-banner" role="alert" tabindex="-1" hidden></div>
+          <form id="submit-form" novalidate>
+            <fieldset class="method-choice">
+              <legend>How would you like to submit it?</legend>
+              <label class="method-option"><input type="radio" name="submit-method" value="template"
+                  checked><span><strong>Fill in a template</strong><small>SchoolNote creates the note from your
+                    answers.</small></span></label>
+              <label class="method-option"><input type="radio" name="submit-method" value="scan"><span><strong>Upload a
+                    scan</strong><small>Attach a scan or photo of a paper note.</small></span></label>
+            </fieldset>
+            <div class="submit-grid">
+              <div class="field"><label for="submit-student">Child</label><select id="submit-student"></select></div>
+              <div class="field"><label for="submit-type">Note type</label><select id="submit-type">
+                  <option value="parent">Parent note</option>
+                  <option value="doctor">Doctor note</option>
+                </select></div>
+              <div class="field"><label for="submit-start">First day missed</label><input id="submit-start" type="date">
+              </div>
+              <div class="field"><label for="submit-end">Last day missed</label><input id="submit-end" type="date">
+              </div>
+              <p class="submit-hint submit-full">Weekends are left out. At least one day must match an absence the
+                school has recorded.</p>
+            </div>
+            <div id="submit-template-fields" class="submit-grid">
+              <div class="field"><label for="submit-signer" id="submit-signer-label">Parent or guardian
+                  name</label><input id="submit-signer" maxlength="100" autocomplete="off"></div>
+              <div id="submit-clinic-field" class="field" hidden><label for="submit-clinic">Clinic</label><input
+                  id="submit-clinic" maxlength="100" autocomplete="off"></div>
+              <div class="field submit-full"><label for="submit-reason">Reason for absence</label><textarea
+                  id="submit-reason" maxlength="1000" rows="4"
+                  placeholder="Give a brief reason. Leave out unnecessary medical details."></textarea></div>
+            </div>
+            <div id="submit-scan-fields" class="submit-grid" hidden>
+              <div class="field submit-full"><label for="submit-file">Scanned note</label><input id="submit-file"
+                  type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
+                <p class="submit-hint">PDF, PNG, or JPEG, up to 5 MB. Enter the dates shown on the note above.</p>
+              </div>
+            </div>
+            <button id="submit-button" class="button primary" type="submit">Submit note</button>
+          </form>
+        </section>
+
+        <section id="guide" class="guide" hidden aria-labelledby="guide-title">
+          <h2 id="guide-title">A few things to know.</h2>
+          <div class="guide-grid">
+            <article><span class="guide-number">01</span>
+              <h3>Start with your child.</h3>
+              <p>Choose a child card or use the Child filter. You will only see students linked to the selected demo
+                parent.</p>
+            </article>
+            <article><span class="guide-number">02</span>
+              <h3>Find the day you need.</h3>
+              <p>Search by student name, set a date range, or filter by attendance status. Date filters always refer to
+                the day missed.</p>
+            </article>
+            <article><span class="guide-number">03</span>
+              <h3>Open a submitted note.</h3>
+              <p>Select View note to read the document and its review status. You can download the same file from the
+                viewer.</p>
+            </article>
+          </div>
+          <article class="status-guide">
+            <h3>Understanding the two statuses</h3>
+            <p><strong>Attendance:</strong> Excused, Pending review, or Unexcused. This is the school's decision about a
+              missed day.</p>
+            <p><strong>Note review:</strong> Pending, Approved, Rejected, or Needs Correction. This describes the
+              document. An absence can have a note attached and still be unexcused.</p>
+            <p><strong>Missing note:</strong> No document is linked to that absence. One note can also cover multiple
+              dates for the same student.</p>
+          </article>
+        </section>
+        <footer class="page-footer"><span>SchoolNote · Parent portal</span><span>Family attendance and note
+            history</span></footer>
+      </main>
+    </div>
+  </div>
+  <div id="staff-portal" class="app-shell staff-shell" hidden>
+    <aside class="sidebar" aria-label="Attendance staff navigation">
+      <a class="brand" href="#staff-overview"><span class="brand-mark">S<span>·</span></span><span>SchoolNote</span></a>
+      <p class="sidebar-label">ATTENDANCE STAFF</p>
+      <nav><a class="nav-link active" href="#staff-overview" aria-current="page"><svg class="icon">
+            <use href="#i-home" />
+          </svg> School overview</a></nav>
+      <div class="profile"><span id="staff-avatar" class="avatar"></span>
+        <div><strong id="staff-name"></strong><small>Demo attendance staff</small></div>
+      </div>
+      <button id="staff-switch-account" class="switch-button">Switch demo account <span
+          aria-hidden="true">↗</span></button>
+    </aside>
+    <div class="workspace">
+      <div class="demo-banner"><span><span class="live-dot"></span> Demo environment <span class="banner-detail">· All
+            student records are fictional</span></span><span id="staff-campus-banner">School view</span></div>
+      <header class="topbar">
+        <div class="breadcrumb">Attendance staff <span>/</span> <strong>School overview</strong></div><span
+          class="term-label">SCHOOL TERM <strong>Sep – Oct 2026</strong></span>
+      </header>
+      <main id="staff-main" tabindex="-1">
+        <div id="staff-error" class="error error-banner" role="alert" hidden></div>
+        <form id="staff-filters" class="filters" aria-label="Search school attendance records">
+          <div class="field search-field"><label for="staff-search">Student name</label>
+            <div class="input-icon"><svg class="icon">
+                <use href="#i-search" />
+              </svg><input id="staff-search" type="search" placeholder="Search all students" maxlength="100"></div>
+          </div>
+          <div class="field"><label for="staff-start">From absence date</label><input id="staff-start" type="date">
+          </div>
+          <div class="field"><label for="staff-end">To absence date</label><input id="staff-end" type="date"></div>
+          <div class="field"><label for="staff-attendance">Attendance status</label><select id="staff-attendance">
+              <option value="">All statuses</option>
+              <option value="excused">Excused</option>
+              <option value="pending">Pending review</option>
+              <option value="unexcused">Unexcused</option>
+            </select></div>
+          <div class="field"><label for="staff-review">Note review status</label><select id="staff-review">
+              <option value="">All note statuses</option>
+              <option value="pending">Pending</option>
+              <option value="needs_correction">Needs Correction</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+            </select></div>
+          <button type="button" id="staff-reset" class="reset-button">Reset</button>
+          <p class="filter-caption">Dates filter the absence date. A note may cover more than one day.</p>
+        </form>
+        <div id="staff-summary" class="summary-grid" aria-label="Filtered school summary"></div>
+        <section class="records-panel" aria-labelledby="staff-records-title">
+          <div class="records-heading">
+            <div>
+              <h2 id="staff-records-title">Absence records</h2>
+              <p id="staff-record-count" role="status" aria-live="polite">Loading records…</p>
+            </div>
+          </div>
+          <div id="staff-records" class="table-scroll" tabindex="0" aria-label="School absence records"></div>
+          <div id="staff-empty" class="empty-state" hidden>
+            <h3>No records in this view.</h3>
+            <p>Try another date or status filter.</p>
+          </div>
+          <div class="panel-footnote"><span class="live-dot"></span> A note review decision does not automatically
+            change attendance status. Only assigned students for this demo school appear here.</div>
+        </section>
+        <footer class="page-footer"><span>SchoolNote · Attendance staff</span><span>School absence and review
+            records</span></footer>
+      </main>
+    </div>
+  </div>
+  <dialog id="staff-review-dialog" aria-labelledby="staff-note-title">
+    <div class="dialog-header">
+      <div>
+        <p class="eyebrow">ATTENDANCE STAFF REVIEW</p>
+        <h2 id="staff-note-title">Absence note</h2>
+      </div><button id="close-staff-review" class="close-button" aria-label="Close review">×</button>
+    </div>
+    <div id="staff-note-meta" class="note-meta"></div>
+    <section class="comparison-block" aria-labelledby="date-comparison-title">
+      <h3 id="date-comparison-title">Submitted dates and school attendance</h3>
+      <div id="staff-date-comparison" class="table-scroll"></div>
+    </section>
+    <div id="staff-note-preview" class="note-preview"></div>
+    <section class="review-history-block">
+      <h3>Review history</h3>
+      <ol id="staff-review-history"></ol>
+    </section>
+    <form id="staff-review-form" class="review-form">
+      <label for="staff-review-comment">Staff comment <span class="subtle">required for each decision</span></label>
+      <textarea id="staff-review-comment" maxlength="1000" required rows="3"
+        placeholder="Explain the decision for the sender."></textarea>
+      <div class="review-actions"><button class="button primary" name="decision"
+          value="approved">Approve</button><button class="button warning" name="decision"
+          value="needs_correction">Request correction</button><button class="button danger" name="decision"
+          value="rejected">Reject</button></div>
+    </form>
+  </dialog>
+  <dialog id="note-dialog" aria-labelledby="note-title">
+    <div class="dialog-header">
+      <div>
+        <p class="eyebrow">SUBMITTED DOCUMENT</p>
+        <h2 id="note-title">Absence note</h2>
+      </div><button id="close-note" class="close-button" aria-label="Close note">×</button>
+    </div>
+    <div id="note-meta" class="note-meta"></div>
+    <div id="note-preview" class="note-preview"></div>
+    <div class="dialog-footer"><span>Fictional classroom sample</span><a id="download-note" class="button primary"
+        href="#" download>Download note</a></div>
+  </dialog>
+  <noscript>
+    <p class="error">Enable JavaScript to use the parent portal.</p>
+  </noscript>
+</body>
+
+</html>

@@ -1,0 +1,55 @@
+{
+  "repository": "https://github.com/rashenkg/schoolnote-prototype",
+  "source_tree_sha": "ef90709218bae8c25672d5f741107cb7e1236ca3",
+  "copied_files": [
+    {
+      "path": "schema.sql",
+      "blob_sha": "181afb3f331756da5209334673ef2f20fc6b22e1"
+    },
+    {
+      "path": "seed_demo.py",
+      "blob_sha": "010fb3f0193cd19703eff528d7079edb174d25b7"
+    },
+    {
+      "path": "server.py",
+      "blob_sha": "1c669b95fb4c641c71371fa5598988fc7d8d60b0"
+    },
+    {
+      "path": "tests/test_database.py",
+      "blob_sha": "968a1eddfb023a07f87fc18991d0bdc710c6ba63"
+    },
+    {
+      "path": "tests/test_note_submission.py",
+      "blob_sha": "a2e255659fe229cf58a704f4c5d163f39ce3ea99"
+    },
+    {
+      "path": "tests/test_portal.py",
+      "blob_sha": "739d71875a6c8fe93cd6aa873a99008386011a0a"
+    },
+    {
+      "path": "web/app.js",
+      "blob_sha": "be8d7536f2a7e0a47366a384eb7d84c6866a203b"
+    },
+    {
+      "path": "web/index.html",
+      "blob_sha": "a3d2b20d236115c677bb59211a28abd02eb344ce"
+    },
+    {
+      "path": "web/style.css",
+      "blob_sha": "6a26208e8822ab3e71930dcdca6719c65069ecc2"
+    }
+  ],
+  "adaptations": [
+    "Moved REST service and database code into service/.",
+    "Moved the consuming frontend into web_app/static/.",
+    "Added web_app/server.py as an HTTP client for the separate service.",
+    "Added run.py to launch and stop both independent projects.",
+    "Added /api/health and an optional API demonstration page.",
+    "Removed service-side static file serving.",
+    "Changed the default demo database to service/data/lab5_demo.sqlite3.",
+    "Removed a stray F from the frontend HTTP 401 handler and the clock SVG.",
+    "Isolated inherited database tests from the persistent demonstration database.",
+    "Added a Submitted notes navigation link to expose the existing note-list view."
+  ],
+  "source_commit_sha": "85dd7eeaf4377639ea471fe2394c6a553095b523"
+}

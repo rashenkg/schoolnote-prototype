@@ -1,0 +1,30 @@
+{
+  "folders": [
+    {
+      "name": "REST service",
+      "path": "service"
+    },
+    {
+      "name": "Consuming web application",
+      "path": "web_app"
+    },
+    {
+      "name": "Lab documentation and launcher",
+      "path": "."
+    }
+  ],
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Run Lab 5",
+        "type": "shell",
+        "command": "python3 run.py",
+        "options": {
+          "cwd": "${workspaceFolder:Lab documentation and launcher}"
+        },
+        "problemMatcher": []
+      }
+    ]
+  }
+}
