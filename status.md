@@ -22,8 +22,10 @@ Existing demo databases gain the new tables when the application starts, and `no
 
 ## Verification
 
-The 85 root tests include 22 for F6, F9 and the database upgrade. The 63 F7 and F8 era tests cover policy links, both sender roles, all four email events, inbox permissions, rollback, and retries. The 20 Lab 5 service tests and 14 Lab 5 HTTP tests also passed. In the browser rehearsal, the policy opened by keyboard with the form values preserved, the policy and inbox fit a 320-pixel viewport, and the review comments appeared in the correct sender inboxes. A local STARTTLS relay accepted a receipt and approval from SMTP mode.
+All 86 root tests passed on the integrated build, along with 20 Lab 5 service tests and 14 Lab 5 HTTP tests. The root suite covers role access, policy links, both sender roles, all four email events, inbox permissions, rollback, retries, note history, technical help, and the database upgrade.
+
+The browser rehearsal covered the four signed-in roles. Maria opened the policy by keyboard with her form intact, edited and withdrew a pending note, and sent a help request. Dr. Sam submitted a provider note. Casey recorded all three review decisions and resolved the help request. The expected review comments appeared in the two sender inboxes, and Maria could see that her help request was resolved. An upgrade of a copy of the previous demo database preserved attendance, notes, review history, and five captured emails.
 
 ## Presentation scope
 
-The root portal uses the existing parent, provider, and attendance staff workflows. The classroom demo uses the separate demo database specified in the walkthrough. School approval of policy wording and relay configuration are rollout dependencies. N1–N3 remain team requirements.
+The root portal uses the existing parent, provider, attendance staff, and administrator workflows. The classroom demo uses the separate demo database specified in the walkthrough. In-portal correction resubmission (part of F3), teacher access (part of F5), and N1–N3 remain team requirements. School approval of policy wording and relay configuration are rollout dependencies.

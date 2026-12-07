@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """SchoolNote: parent, attendance staff, doctor and administrator portals.
 
-Run: python3 manage.py demo-accounts   (once, prints temporary passwords)
-     python3 server.py
+Run: python3 server.py   (demo logins are listed in README.md)
 This server deliberately binds ONLY to 127.0.0.1 and has no HTTPS. It is a
 classroom prototype: do not deploy it or use it with real student data.
 """
@@ -24,6 +23,7 @@ import admin
 import auth
 import doctor
 import help_requests
+import manage
 import note_changes
 import notifications
 from common import (APIError, MAX_UPLOAD_BYTES, connect, insert_note, single_line_field,
@@ -383,6 +383,13 @@ class PortalHandler(BaseHTTPRequestHandler):
             data = json.dumps(data).encode("utf-8")
         elif isinstance(data, str):
             data = data.encode("utf-8")
+        try:
+            self.send_reply(code, data, content_type, extra)
+        except ConnectionError:
+            # The browser cancels outdated searches; there is nobody left to answer.
+            self.close_connection = True
+
+    def send_reply(self, code, data, content_type, extra):
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
@@ -813,9 +820,7 @@ def main():
         parser.error(str(exc))
     db_path = Path(args.db) if args.db else ROOT / "data" / DEMO_FILENAME
     initialize_demo(db_path)
-    with connect(db_path) as db:
-        if not db.execute("SELECT 1 FROM accounts").fetchone():
-            print("\nNo accounts yet. In another terminal run: python3 manage.py demo-accounts")
+    manage.create_demo_accounts(db_path)
     try:
         server = PortalServer(("127.0.0.1", args.port), db_path, demo_inbox=smtp is None)
     except OSError as exc:
@@ -823,6 +828,7 @@ def main():
     print(f"\nSchoolNote • local classroom prototype\nOpen http://127.0.0.1:{args.port}\n"
           f"Demo database: {db_path}\n"
           f"Mail: {'demo inbox in the parent and doctor portals' if smtp is None else 'STARTTLS SMTP'}\n"
+          "Demo logins are listed in README.md.\n"
           "Fictional classroom demo only. Press Ctrl+C to stop.\n", flush=True)
     try:
         with notifications.delivery_worker(db_path, smtp):

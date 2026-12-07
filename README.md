@@ -1,19 +1,22 @@
 # SchoolNote — Family, School and Provider Portal
 
-Prepared for CSC430. This is a runnable **standalone classroom prototype** with four signed-in portals: parents, attendance staff, healthcare providers and school administrators. It covers Task 2 (note submission by template or scan), Task 4 (parent absence and note views), Task 5 (attendance staff view and review), password authentication, user management and doctor document submission. It is not integrated with the team's production application. All records are fictional.
+Prepared for CSC430. This is a runnable **standalone classroom prototype** with four signed-in portals: parents, attendance staff, healthcare providers and school administrators. It covers note submission, absence history, staff review, account management, doctor submissions, pending-note changes (F6), the absence policy (F7), note status email (F8), and technical help (F9). All records are fictional.
 
 ## Run
 
 Python 3.9+; standard library only.
 
 ```bash
-python3 manage.py demo-accounts   # once: creates logins and prints temporary passwords
 python3 server.py
 ```
 
-Open http://127.0.0.1:8000 and sign in. For another local port: `python3 server.py --port 8001`. Stop with Ctrl+C.
+Open http://127.0.0.1:8000 and sign in. On Windows with the Python launcher, use `py -3 server.py`. For another local port, pass `--port 8001`. Stop with Ctrl+C.
 
-| Demo login | Role |
+### Demo logins
+
+The server creates these on first start. All use the password **`demo-fall-2026`**.
+
+| Email | Role |
 | --- | --- |
 | `maria@example.test` | Parent of Noah, Emma and Lily |
 | `daniel@example.test` | Parent of Lucas |
@@ -21,25 +24,28 @@ Open http://127.0.0.1:8000 and sign in. For another local port: `python3 server.
 | `alex.admin@example.test` | Administrator |
 | `dr.sam@example.test` | Doctor |
 
-There are no built-in passwords. `demo-accounts` generates a random one per login, shows it once and requires a change at first sign-in. To start with your own administrator instead, or to recover an account:
+**Doctor walkthrough:** sign in as Maria, open **Doctor access** and create a code for Noah. Sign in as the doctor, enter the code and use September 28, 2026 for both dates. Then sign in as Casey to review the document.
+
+If someone changes a demo password or disables a demo account, `python3 manage.py demo-accounts` restores all five. Accounts that an administrator creates get a random temporary password instead. Other commands:
 
 ```bash
 python3 manage.py create-admin you@example.test --first-name Your --last-name Name
 python3 manage.py reset-password you@example.test
 ```
 
-The default database is `data/db.sqlite3`. Git ignores it because it holds password hashes. Pass `--db path/to/file.sqlite3` to both `manage.py` (before the command) and `server.py` to use another file. The initializer accepts an existing SchoolNote demo database, a new empty database, or the empty four-table scaffold. An existing demo database gains the account and notification tables while preserving its records.
+The default database is `data/db.sqlite3`. Git ignores it because it holds password hashes. Pass `--db path/to/file.sqlite3` to both `manage.py` (before the command) and `server.py` to use another file. The initializer accepts an existing SchoolNote demo database, a new empty database, or the empty four-table scaffold. Existing demo records are preserved when the account, notification, note history, and technical help tables are added.
 
 ## F7 and F8 classroom walkthrough
 
 Set up a separate database before presenting:
 
 ```bash
-python3 manage.py --db data/presentation.sqlite3 demo-accounts
 python3 server.py --db data/presentation.sqlite3 --mail-mode capture
 ```
 
-Open http://127.0.0.1:8000. In separate browser profiles, sign in as Maria (`maria@example.test`), Dr. Sam (`dr.sam@example.test`), and Casey (`casey.staff@example.test`). Change each temporary password during setup. For a fresh rehearsal, use a new database filename in both commands.
+Open http://127.0.0.1:8000. In separate browser profiles, sign in as Maria (`maria@example.test`), Dr. Sam (`dr.sam@example.test`), and Casey (`casey.staff@example.test`). All use the demo password `demo-fall-2026`. For a fresh rehearsal, use a new database filename.
+
+For a team handoff, leave Maria on **Submit a note** and Casey signed in separately. Pass the number of a note Maria has submitted and staff can still review. If the F6 presenter edits that note, staff can review the edited version for F8. Use a separate note when demonstrating withdrawal.
 
 1. As Maria, open **Submit a note** and follow **Read the school absence policy**. Show the three-school-day sample deadline, accepted reasons, and note instructions. The policy opens in a new tab so the form stays available. Its sample rules are for the demo, and the submission form applies the existing date and file checks.
 2. Submit a template for Noah Bennett for September 28, 2026. Use a brief fictional reason and keep the note number from the receipt. Open **Demo email inbox** to show **Received**.
@@ -65,9 +71,9 @@ The server validates the relay’s TLS certificate and negotiates STARTTLS befor
 
 Use the same presentation database and sign in as Maria and Casey.
 
-1. As Maria, submit a template for Noah Bennett for September 28, 2026. In **Absence history**, open it with **View note**. While a note is Pending, the parent who sent it sees **Edit note** and **Withdraw note**.
-2. Select **Edit note**. The form opens with the current answers filled in. Change the reason, set the last day to September 29 and select **Save changes**. Open the note again. **Note history** shows the edit with a download link for the original version.
-3. Select **Withdraw note**, then **Yes, withdraw**. The note shows **Withdrawn** and stays in the history, and the September 28 absence offers **Submit note** again.
+1. As Maria, submit a template for Emma Bennett for September 30, 2026. In **Absence history**, open it with **View note**. While a note is Pending, the parent who sent it sees **Edit note** and **Withdraw note**.
+2. Select **Edit note**. The form opens with the current answers filled in. Change the reason and select **Save changes**. Open the note again. **Note history** shows the edit with a download link for the original version.
+3. Select **Withdraw note**, then **Yes, withdraw**. The note shows **Withdrawn** and stays in the history. With the initial demo records, the September 30 absence offers **Submit note** again.
 4. Open **Get help**. Choose a topic, enter a subject and describe the problem, then select **Send to school staff**. The request appears under **Your help requests** as Open.
 5. As Casey, **Help requests** in the sidebar shows the open count. Open Maria's request, reply and set the status to **Resolved**. In **School overview**, filter by **Withdrawn** to show that staff can read the withdrawn note and its versions but can no longer review it.
 6. As Maria, open the request again to show Casey's reply. A resolved request can't take new replies, so the parent starts a new one if needed.
@@ -96,7 +102,7 @@ Use the same presentation database and sign in as Maria and Casey.
 | --- | --- |
 | Password storage | PBKDF2-HMAC-SHA256, 600,000 iterations, random salt per password |
 | Password rules | 12–128 characters, not repetitive, not based on the email, `password` or `schoolnote` |
-| Temporary passwords | Issued on creation and reset; nothing else works until changed |
+| Temporary passwords | Issued to administrator-created and reset accounts; nothing else works until changed. Demo logins are exempt |
 | Sessions | Random token in an `HttpOnly`, `SameSite=Strict` cookie; only its hash is stored. Ends after 30 idle minutes or 8 hours |
 | Revocation | Sign-out, password change, reset, disabling, or a change of email, role, school or child |
 | Lockout | 5 failed sign-ins lock the account for 15 minutes; the error never says whether an email exists |
@@ -143,7 +149,7 @@ Rules to confirm with the team:
 - **The same absence rule applies to doctors.** A doctor cannot send a note before the school records the absence; the code stays usable.
 - **Weekends are left out of claimed dates**, and one note can span at most 31 calendar days.
 
-Not included in this release: correction resubmission and note versions, text recognition, and phone camera capture. The server listens only on `127.0.0.1`, so a phone cannot reach it.
+Correction resubmission after a staff request, text recognition, and phone camera capture remain future work. This demo runs on the computer hosting the server at `127.0.0.1`.
 
 ## Task 4 acceptance criteria
 
@@ -236,7 +242,7 @@ Child objects include `student_id`, `student_fname`, `student_lname`, `grade`, `
 
 Staff overview filters are `q`, `start_date`, `end_date`, `attendance_status`, and `review_status`. Dates filter school absence days inclusively. Staff detail compares note-claimed dates to school absence records. The fictional note 1001 claims October 22–23 while the school ledger has October 22 only, to demonstrate a mismatch. All staff reads, downloads, and review writes are checked against the staff member's assigned schools on the server.
 
-Review comments are required for every decision and limited to 1,000 characters. Approved, Rejected and Withdrawn notes are terminal. A Needs Correction note can be reviewed again after the sender's separate resubmission workflow (F3) exists. Parents can edit or withdraw only Pending notes (F6). Reviews never alter attendance status.
+Review comments are required for every decision and limited to 1,000 characters. Approved, Rejected and Withdrawn notes are terminal. Staff can record another decision on a Needs Correction note. F6 allows parent changes to Pending notes before the first review. In-portal correction resubmission (F3) remains future work. Attendance records have their own status.
 
 Parent note details (`GET /api/notes/{id}`) also include `claimed_dates`, `versions`, `can_change`, `submitted_by_you` and, for editable template notes, `template_fields` used to fill in the edit form. Staff note details include `versions`.
 
@@ -262,14 +268,12 @@ Task 5's school walkthrough and acceptance checklist are in `docs/task-5-handoff
 
 ### Checks completed for this standalone package
 
-- 54 automated tests passed on Linux with Python 3.14 and 3.9.
-- A scripted headless Chrome walkthrough covered sign-in with forced password change for all four roles, code creation, doctor upload, staff approval, account creation and disabling, session expiry and a phone-width layout.
-- F6 and F9: 85 automated tests pass on Python 3.13 (the 63 above plus 13 for F6, 7 for F9 and 2 for the database upgrade). A headless Chrome walkthrough on an upgraded copy of `data/db.sqlite3` covered submit, edit with prefilled answers, version history, withdraw, staff view of a withdrawn note, a help request with staff reply and resolve, the F8 receipt and approval emails, the F7 policy page and a phone-width layout.
+- See [requirement status and verification](status.md#verification) for the integrated build's test results.
 - Not checked: Safari, Firefox, physical phones, screen readers.
 
 ## Boundaries
 
-This **classroom prototype** binds to `127.0.0.1` and uses HTTP with a local SQLite database. Use fictional student and health information. A production rollout would require HTTPS, encrypted data storage, upload scanning, verified provider onboarding, and school privacy review. Administrators are created from the terminal. Multi-factor authentication and self-service password recovery remain future work.
+This is a **classroom demo**. The demo logins, including the administrator, have a published password. It binds to `127.0.0.1` and uses HTTP (so the session cookie is not marked `Secure`) with a local SQLite database. Use fictional student and health information. A production rollout would require HTTPS, encrypted data storage, upload scanning, verified provider onboarding, and school privacy review. Multi-factor authentication and self-service password recovery remain future work. Anyone who can run commands on the computer can create an administrator.
 
 Students, schools and attendance records still come from the seed data; the administrator portal manages accounts only. The API loads the small dataset in memory; paging would be needed for larger datasets.
 
