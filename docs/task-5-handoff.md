@@ -1,5 +1,7 @@
 # Task 5 — School attendance view and review handoff
 
+> **Later change:** the demo role selector and `/api/demo/login` described below were replaced by password sign-in, user management and a doctor portal. See `README.md` for the current sign-in and HTTP contract.
+
 ## Purpose
 
 Task 5 in the initial plan is: “Develop the interface that allows the school to see all the kids status and absences.” This branch adds a runnable attendance staff view to the existing SchoolNote classroom prototype. It builds on the Python standard-library server, vanilla JavaScript frontend, and SQLite demo used by Task 4.
@@ -36,6 +38,8 @@ The parent portal remains available and continues to show only children associat
 ### Review history
 
 `note_review_history` stores one event per staff decision: note ID, reviewer user ID, review status, comment, and UTC timestamp. It supplements the current status in `note_metadata`; it does not replace note versions or sender revisions.
+
+In the root portal, F8 also queues an email in the review transaction. The sender receives the status and the staff comment. Keep comments brief and leave out diagnoses and other private details. The README describes the demo inbox and SMTP delivery modes.
 
 ## Demo API contract
 

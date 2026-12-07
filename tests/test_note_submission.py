@@ -1,62 +1,19 @@
 """Task 2 tests. Each test gets a fresh database because submissions add records."""
 import base64
-import http.client
 import json
-import sys
-import tempfile
-import threading
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from seed_demo import initialize_demo
-from server import PortalHandler, PortalServer, connect
+from support import LUCAS, NOAH, ServerTestCase, connect
 
-MARIA, CASEY = 1, 3
-NOAH, LUCAS = 101, 201
 PDF = b"%PDF-1.4\nfictional sample\n%%EOF\n"
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 16
 
 
-class QuietHandler(PortalHandler):
-    def log_message(self, *_args):
-        pass
-
-
-class NoteSubmissionTests(unittest.TestCase):
+class NoteSubmissionTests(ServerTestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temporary.cleanup)
-        self.path = Path(self.temporary.name) / "demo.sqlite3"
-        initialize_demo(self.path)
-        self.server = PortalServer(("127.0.0.1", 0), self.path)
-        self.server.RequestHandlerClass = QuietHandler
-        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        thread.start()
-        self.addCleanup(thread.join, 2)
-        self.addCleanup(self.server.server_close)
-        self.addCleanup(self.server.shutdown)
-        self.maria = self.login(MARIA)
-
-    def request(self, path, method="GET", body=None, cookie=None, headers=None):
-        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
-        request_headers = dict(headers or {})
-        if body is not None:
-            body = json.dumps(body)
-            request_headers["Content-Type"] = "application/json"
-        if cookie:
-            request_headers["Cookie"] = cookie
-        connection.request(method, path, body=body, headers=request_headers)
-        response = connection.getresponse()
-        result = (response.status, dict(response.getheaders()), response.read())
-        connection.close()
-        return result
-
-    def login(self, user_id, role="parent"):
-        status, headers, _ = self.request("/api/demo/login", "POST", {"user_id": user_id, "role": role})
-        self.assertEqual(status, 200)
-        return headers["Set-Cookie"].split(";", 1)[0]
+        super().setUp()
+        self.maria = self.login("maria")
 
     def template(self, **changes):
         payload = {"method": "template", "note_type": "parent", "student_id": NOAH,
@@ -99,8 +56,8 @@ class NoteSubmissionTests(unittest.TestCase):
         self.assertEqual(self.row_counts(), before)
 
     def test_requires_a_parent_session(self):
-        self.assert_refused(401, self.template(), cookie="schoolnote_demo_session=invalid")
-        self.assert_refused(401, self.template(), cookie=self.login(CASEY, "attendance_staff"))
+        self.assert_refused(401, self.template(), cookie="schoolnote_session=invalid")
+        self.assert_refused(403, self.template(), cookie=self.login("casey"))
 
     def test_parent_template_is_stored_and_listed_as_pending(self):
         note = self.submitted(self.template())
@@ -118,7 +75,7 @@ class NoteSubmissionTests(unittest.TestCase):
         note = self.submitted(self.template(end_date="2026-09-29"))
         self.assertEqual(note["linked_dates"], ["2026-09-28"])
         self.assertEqual(note["unmatched_dates"], ["2026-09-29"])
-        casey = self.login(CASEY, "attendance_staff")
+        casey = self.login("casey")
         detail = self.get(f"/api/staff/notes/{note['note_id']}", cookie=casey)["note"]
         self.assertEqual(detail["claimed_dates"], ["2026-09-28", "2026-09-29"])
         self.assertEqual([r["absence_date"] for r in detail["absence_records"]], ["2026-09-28"])
