@@ -22,13 +22,15 @@ from common import APIError, connect
 DEMO_SENDER = "notifications@schoolnote.test"
 STATUS_LABELS = {
     "received": "Received",
+    "resubmitted": "Resubmitted for review",
     "approved": "Approved",
     "rejected": "Rejected",
     "needs_correction": "Returned for correction",
 }
 EVENT_DETAILS = """
     SELECT q.notification_id, q.message_key, q.note_id, q.created_at, q.attempts,
-           COALESCE(h.review_status, 'received') AS status, h.comment,
+           CASE WHEN q.resubmission_review_id IS NOT NULL THEN 'resubmitted'
+                ELSE COALESCE(h.review_status, 'received') END AS status, h.comment,
            a.email, q.delivered_to
     FROM note_notifications q
     JOIN notes n ON n.note_id = q.note_id

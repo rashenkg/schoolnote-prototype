@@ -59,8 +59,21 @@ def apply_extension_tables(db):
     while preserving existing demo records."""
     allow_withdrawn_status(db)
     for filename in ("auth_schema.sql", "notification_schema.sql",
-                     "note_history_schema.sql", "support_schema.sql"):
+                     "note_history_schema.sql", "support_schema.sql", "correction_schema.sql"):
         db.executescript((ROOT / filename).read_text(encoding="utf-8"))
+    # Keep the original receipt constraint and add one receipt per correction.
+    # Change the column and indexes together without touching existing queue rows.
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        columns = {row[1] for row in db.execute("PRAGMA table_info(note_notifications)")}
+        if "resubmission_review_id" not in columns:
+            db.execute("""ALTER TABLE note_notifications ADD COLUMN resubmission_review_id
+                INTEGER REFERENCES note_resubmissions(correction_review_id)""")
+            db.execute("DROP INDEX one_receipt_per_note")
+            db.execute("""CREATE UNIQUE INDEX one_receipt_per_note ON note_notifications(note_id)
+                WHERE review_id IS NULL AND resubmission_review_id IS NULL""")
+            db.execute("""CREATE UNIQUE INDEX one_receipt_per_resubmission
+                ON note_notifications(resubmission_review_id) WHERE resubmission_review_id IS NOT NULL""")
 
 
 def initialize_demo(path):

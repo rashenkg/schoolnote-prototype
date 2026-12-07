@@ -116,6 +116,9 @@
         <a class="nav-link" href="#submit" data-view="submit"><svg class="icon">
             <use href="#i-plus" />
           </svg> Submit a note</a>
+        <a class="nav-link" href="#notes" data-view="notes"><svg class="icon">
+            <use href="#i-note" />
+          </svg> Submitted notes</a>
         <a class="nav-link" href="#access" data-view="access"><svg class="icon">
             <use href="#i-check" />
           </svg> Doctor access</a>
@@ -188,6 +191,10 @@
           <h2 id="submit-title" tabindex="-1">New absence note</h2>
           <p id="submit-intro" class="submit-intro">Use fictional information only. The school reviews each note and
             sets the attendance status.</p>
+          <aside id="submit-correction" class="correction-notice" aria-label="Staff feedback" hidden>
+            <strong>Staff requested a correction</strong>
+            <p id="submit-correction-comment"></p>
+          </aside>
           <div id="submit-success" class="submit-success" role="status" tabindex="-1" hidden></div>
           <div id="submit-error" class="error error-banner" role="alert" tabindex="-1" hidden></div>
           <form id="submit-form" novalidate>
@@ -450,13 +457,17 @@
       <ol id="staff-review-history"></ol>
     </section>
     <section class="review-history-block">
-      <h3>Changes by the parent</h3>
+      <h3>Note versions</h3>
       <ol id="staff-version-history"></ol>
     </section>
+    <p id="staff-correction-wait" class="correction-notice note-correction" hidden>
+      Waiting for the sender to resubmit this note.
+    </p>
     <form id="staff-review-form" class="review-form">
       <label for="staff-review-comment">Staff comment <span class="subtle">emailed to the sender</span></label>
       <textarea id="staff-review-comment" maxlength="1000" required rows="3"
         placeholder="Explain the decision briefly. Leave out diagnoses and other private details."></textarea>
+      <p id="staff-review-error" class="error" role="alert" tabindex="-1" hidden></p>
       <div class="review-actions"><button class="button primary" name="decision"
           value="approved">Approve</button><button class="button warning" name="decision"
           value="needs_correction">Request correction</button><button class="button danger" name="decision"
@@ -471,6 +482,11 @@
       </div><button id="close-note" class="close-button" aria-label="Close note">×</button>
     </div>
     <div id="note-meta" class="note-meta"></div>
+    <aside id="note-correction" class="correction-notice note-correction" aria-label="Staff feedback" hidden>
+      <strong>Staff requested a correction</strong>
+      <p id="note-correction-comment"></p>
+      <button id="revise-note" class="button primary" type="button">Revise and resubmit</button>
+    </aside>
     <p id="note-source" class="note-source"></p>
     <div id="note-preview" class="note-preview"></div>
     <section class="review-history-block" aria-labelledby="note-history-title">
@@ -627,7 +643,7 @@
       <main id="doctor-main" tabindex="-1">
         <div id="doctor-error" class="error error-banner" role="alert" tabindex="-1" hidden></div>
         <section class="submit-panel" aria-labelledby="doctor-title">
-          <h2 id="doctor-title">Submit a document</h2>
+          <h2 id="doctor-title" tabindex="-1">Submit a document</h2>
           <p id="doctor-profile" class="submit-intro"></p>
           <div id="doctor-success" class="submit-success" role="status" tabindex="-1" hidden></div>
           <form id="doctor-code-form" class="inline-form">
@@ -637,6 +653,10 @@
           </form>
           <form id="doctor-note-form" hidden novalidate>
             <p id="doctor-student" class="student-confirm"></p>
+            <aside id="doctor-correction" class="correction-notice" aria-label="Staff feedback" hidden>
+              <strong>Staff requested a correction</strong>
+              <p id="doctor-correction-comment"></p>
+            </aside>
             <p class="submit-intro"><a class="policy-link" href="/absence-policy" target="_blank" rel="noopener">
               Read the school absence policy</a> <span>(opens in new tab)</span></p>
             <fieldset class="method-choice">
@@ -652,7 +672,9 @@
               <div class="field"><label for="doctor-end">Last day missed</label><input id="doctor-end" type="date"></div>
               <div id="doctor-scan-field" class="field submit-full"><label for="doctor-file">Document, up to 5
                   MB</label><input id="doctor-file" type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"></div>
+                  accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
+                <p id="doctor-keep-file" class="submit-hint" hidden></p>
+              </div>
               <div id="doctor-reason-field" class="field submit-full" hidden><label for="doctor-reason">Provider
                   statement</label><textarea id="doctor-reason" maxlength="1000" rows="4"
                   placeholder="State what the school needs. Leave out diagnoses and other unnecessary medical details."></textarea>
