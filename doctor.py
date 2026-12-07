@@ -8,8 +8,9 @@ import secrets
 import time
 from datetime import date
 
+import note_changes
 from auth import audit, token_hash
-from common import (APIError, connect, insert_note, single_line_field, submission_dates,
+from common import (APIError, connect, insert_note, submission_dates,
                     text_field, uploaded_note)
 
 # No 0/O or 1/I, so a code can be read aloud or copied from paper.
@@ -90,16 +91,20 @@ def find_code(db, code):
         (token_hash(normalize_code(code)), int(time.time()))).fetchone()
 
 
+def check_attempt_limit(db, doctor_id):
+    recent = db.execute("""SELECT count(*) FROM audit_log WHERE actor_user_id = ?
+        AND action IN ('provider_code_rejected', 'provider_dates_refused')
+        AND happened_at > ?""",
+        (doctor_id, int(time.time()) - BAD_CODE_WINDOW)).fetchone()[0]
+    if recent >= MAX_BAD_CODES:
+        raise APIError(429, "Too many unsuccessful attempts. Wait 15 minutes and try again.")
+
+
 def require_code(db_path, doctor_id, code):
     """Check a code, limiting guesses. The failed attempt is committed before raising."""
     with connect(db_path) as db:
         db.execute("BEGIN IMMEDIATE")
-        recent = db.execute("""SELECT count(*) FROM audit_log WHERE actor_user_id = ?
-            AND action IN ('provider_code_rejected', 'provider_dates_refused')
-            AND happened_at > ?""",
-            (doctor_id, int(time.time()) - BAD_CODE_WINDOW)).fetchone()[0]
-        if recent >= MAX_BAD_CODES:
-            raise APIError(429, "Too many unsuccessful attempts. Wait 15 minutes and try again.")
+        check_attempt_limit(db, doctor_id)
         found = find_code(db, code)
         if found is None:
             audit(db, "provider_code_rejected", doctor_id)
@@ -122,8 +127,10 @@ def doctor_profile(db, doctor_id):
     return profile
 
 
-def template_document(payload, student, profile, dates, submitted_at):
+def template_document(payload, student, profile, dates, submitted_at, provider_name=None):
     reason = text_field(payload, "reason", "the provider's statement", 1000)
+    if provider_name is None:
+        provider_name = f"{profile['user_fname']} {profile['user_lname']}"
     lines = [
         "SCHOOLNOTE PROVIDER ABSENCE NOTE",
         "Classroom demo. Use fictional information only.",
@@ -135,7 +142,7 @@ def template_document(payload, student, profile, dates, submitted_at):
         "Provider statement:",
         reason,
         "",
-        f"Provider: {profile['user_fname']} {profile['user_lname']}",
+        f"Provider: {provider_name}",
         f"Clinic: {profile['clinic']}",
         f"License number: {profile['license_number']}",
         "Submitted from a provider account registered by a school administrator.",
@@ -203,10 +210,70 @@ def list_notes(db, doctor_id):
         note["claimed_dates"] = [r[0] for r in db.execute(
             "SELECT claimed_date FROM note_claimed_dates WHERE note_id = ? ORDER BY claimed_date",
             (note["note_id"],))]
-        latest = db.execute("""SELECT comment FROM note_review_history WHERE note_id = ?
+        latest = db.execute("""SELECT review_status, comment FROM note_review_history WHERE note_id = ?
             ORDER BY review_id DESC LIMIT 1""", (note["note_id"],)).fetchone()
-        note["review_comment"] = latest[0] if latest else None
+        note["review_comment"] = latest["comment"] if latest else None
+        note["can_resubmit"] = (note["review_status"] == "needs_correction" and latest is not None
+                                and latest["review_status"] == "needs_correction")
     return notes
+
+
+def correction_source(db, doctor_id, note_id):
+    row = db.execute("""SELECT n.note_id, n.note, m.review_status, m.submitted_at,
+        m.filename, m.mime_type, s.student_id, s.student_fname, s.student_lname, s.grade,
+        p.provider_name, p.clinic, p.license_number
+        FROM note_provider p JOIN notes n ON n.note_id = p.note_id
+        JOIN note_metadata m ON m.note_id = n.note_id
+        JOIN provider_codes c ON c.code_id = p.code_id
+        JOIN students s ON s.student_id = c.student_id AND s.campus_id = n.campus_id
+        WHERE p.note_id = ? AND p.doctor_user_id = ? AND n.user_id = ?""",
+        (note_id, doctor_id, doctor_id)).fetchone()
+    if row is None:
+        raise APIError(404, "Note not found.")
+    return row
+
+
+def correction_details(db, doctor_id, note_id):
+    row = correction_source(db, doctor_id, note_id)
+    request = note_changes.correction_request(db, note_id, row["review_status"])
+    if request is None:
+        raise APIError(409, "This note is no longer waiting for a correction.")
+    statement = ""
+    if row["mime_type"] == "text/plain":
+        text = bytes(row["note"]).decode("utf-8", errors="replace")
+        _, marker, rest = text.partition("\nProvider statement:\n")
+        if marker:
+            statement = rest.rsplit("\n\nProvider: ", 1)[0]
+    details = {key: row[key] for key in ("note_id", "student_fname", "student_lname", "grade",
+                                         "filename", "mime_type")}
+    details.update(correction_request=request, statement=statement,
+                   claimed_dates=note_changes.claimed_dates_for(db, note_id))
+    return details
+
+
+def resubmit(db_path, doctor_id, note_id, payload):
+    with connect(db_path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        check_attempt_limit(db, doctor_id)
+        current = correction_source(db, doctor_id, note_id)
+        db.execute("SAVEPOINT provider_correction")
+        try:
+            note = note_changes.resubmit_note(
+                db, doctor_id, current, payload,
+                lambda dates: template_document(payload, current, current, dates,
+                                                current["submitted_at"], current["provider_name"]),
+            )
+        except APIError as exc:
+            if exc.status != 409 or exc.message != note_changes.NO_ABSENCE_MESSAGE:
+                raise
+            db.execute("ROLLBACK TO provider_correction")
+            audit(db, "provider_dates_refused", doctor_id)
+            note = None
+        db.execute("RELEASE provider_correction")
+    if note is None:
+        raise APIError(409, "The school could not match the corrected dates. Check with the attendance office.")
+    return {key: note[key] for key in ("note_id", "review_status", "claimed_dates", "submitted_at",
+                                       "saved_version")}
 
 
 def get_file(db, doctor_id, note_id):

@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id);
 const state = {
   user: null, csrf: null, parent: null, staff: null, children: [], absences: [], notes: [], staffData: null, view: "absences",
-  // F6: the note being edited on the submit form, or null for a new note.
+  // Note being edited or corrected, or null for a new submission.
   editing: null, currentNote: null,
   // F9: help requests, and which staff page is showing.
   supportRequests: [], staffSupport: null, staffView: "staff-overview", openSupport: null
@@ -86,7 +86,7 @@ function setView() {
   const route = location.hash.slice(1);
   state.view = ["submit", "absences", "notes", "guide", "access", "help"].includes(route) ? route : "absences";
   const titles = {
-    submit: state.editing ? "Edit a note" : "Submit a note",
+    submit: state.editing?.correctionId ? "Revise a note" : state.editing ? "Edit a note" : "Submit a note",
     absences: "Absence history",
     notes: "Submitted notes",
     guide: "Portal guide",
@@ -258,13 +258,14 @@ function showSubmitError(message) {
   $("submit-error").hidden = !message;
   if (message) $("submit-error").focus();
 }
-function showSubmitSuccess(note, edited) {
+function showSubmitSuccess(note, editing) {
   const box = $("submit-success");
   const details = "Linked to " + dateList(note.linked_dates) + ". Review status: Pending.";
   const link = el("a", "text-button", "View submitted notes");
   link.href = "#notes";
-  box.replaceChildren(el("strong", "", "Note " + note.note_id + (edited ? " updated." : " submitted.")), el("p", "", details));
-  if (edited) box.append(el("p", "", "The earlier version is saved in the note's history."));
+  const result = editing?.correctionId ? " resubmitted." : editing ? " updated." : " submitted.";
+  box.replaceChildren(el("strong", "", "Note " + note.note_id + result), el("p", "", details));
+  if (editing) box.append(el("p", "", "The earlier version is saved in the note's history."));
   if (note.unmatched_dates.length) {
     box.append(el("p", "", "The school has no absence recorded on " + dateList(note.unmatched_dates) + ". Staff will see this when they review the note."));
   }
@@ -277,6 +278,8 @@ function resetSubmitForm() {
   state.editing = null;
   $("submit-form").reset();
   $("submit-student").disabled = false;
+  $("submit-type").disabled = false;
+  $("submit-correction").hidden = true;
   $("submit-title").textContent = "New absence note";
   $("submit-intro").textContent = "Use fictional information only. The school reviews each note and sets the attendance status.";
   $("submit-button").textContent = "Submit note";
@@ -289,11 +292,13 @@ function resetSubmitForm() {
 // F6: load a pending note into the submit form so the parent can change it.
 function startEdit(note) {
   resetSubmitForm();
-  state.editing = { note_id: note.note_id, mime_type: note.mime_type, filename: note.filename };
+  const request = note.correction_request;
+  state.editing = { note_id: note.note_id, mime_type: note.mime_type, correctionId: request?.review_id };
   const dates = note.claimed_dates.length ? note.claimed_dates : note.absence_dates;
   $("submit-student").value = String(note.student_id);
   $("submit-student").disabled = true;  // the child can't change; withdraw and resubmit instead
   $("submit-type").value = note.note_type;
+  $("submit-type").disabled = Boolean(request);
   $("submit-start").value = dates[0];
   $("submit-end").value = dates[dates.length - 1];
   const scan = note.mime_type !== "text/plain";
@@ -303,9 +308,13 @@ function startEdit(note) {
   $("submit-clinic").value = fields.clinic;
   $("submit-reason").value = fields.reason;
   $("submit-keep-file").textContent = "Leave the file empty to keep " + note.filename + ".";
-  $("submit-title").textContent = "Edit note " + note.note_id;
-  $("submit-intro").textContent = "You can change a note until the school reviews it. Your changes replace the current note, and the earlier version is saved in its history.";
-  $("submit-button").textContent = "Save changes";
+  $("submit-title").textContent = (request ? "Revise note " : "Edit note ") + note.note_id;
+  $("submit-intro").textContent = request
+    ? "Send the corrected note back to the school for review. The previous version stays in your history."
+    : "You can change a note until the school reviews it. Your changes replace the current note, and the earlier version is saved in its history.";
+  $("submit-correction").hidden = !request;
+  $("submit-correction-comment").textContent = request?.comment || "";
+  $("submit-button").textContent = request ? "Resubmit for review" : "Save changes";
   $("cancel-edit").hidden = false;
   updateSubmitFields();
   if ($("note-dialog").open) $("note-dialog").close();
@@ -375,9 +384,12 @@ async function submitNote(event) {
       payload.clinic = $("submit-clinic").value;
       payload.reason = $("submit-reason").value;
     }
-    const { note } = await post(editing ? "/api/notes/" + editing.note_id + "/edit" : "/api/notes", payload);
+    let endpoint = "/api/notes";
+    if (editing) endpoint += "/" + editing.note_id + (editing.correctionId ? "/resubmit" : "/edit");
+    if (editing?.correctionId) payload.correction_review_id = editing.correctionId;
+    const { note } = await post(endpoint, payload);
     resetSubmitForm();
-    showSubmitSuccess(note, Boolean(editing));
+    showSubmitSuccess(note, editing);
     await refresh();
   } catch (error) {
     showSubmitError(error.message);
@@ -507,6 +519,9 @@ async function openStaffNote(id, button) {
       el("p", "", "Note ID: " + note.note_id + " · Submitted: " + day(note.submitted_at)),
       el("p", "", "Student: " + fullName(note) + " · Grade " + note.grade)
     );
+    if (note.review_status === "pending" && note.versions[0]?.change_type === "resubmitted") {
+      $("staff-note-meta").append(el("p", "date-match", "Corrected note received"));
+    }
     const schoolDates = new Map(note.absence_records.map((record) => [record.absence_date, record]));
     const allDates = [...new Set([...note.claimed_dates, ...note.absence_records.map((record) => record.absence_date)])].sort();
     const comparison = el("table");
@@ -551,12 +566,15 @@ async function openStaffNote(id, button) {
       return li;
     }) : [el("li", "subtle", "No staff review has been recorded.")]));
     $("staff-version-history").replaceChildren(...versionItems(note.versions || [], "/api/staff/notes/" + note.note_id));
-    const terminal = ["approved", "accepted", "rejected", "withdrawn"].includes(note.review_status);
-    $("staff-review-form").hidden = terminal;
+    const canReview = note.review_status === "pending";
+    $("staff-correction-wait").hidden = note.review_status !== "needs_correction";
+    $("staff-review-form").hidden = !canReview;
     $("staff-review-comment").value = "";
+    $("staff-review-error").hidden = true;
     $("staff-review-form").dataset.noteId = note.note_id;
+    $("staff-review-form").dataset.revision = note.revision;
     if (!$("staff-review-dialog").open) $("staff-review-dialog").showModal();
-    if (!terminal) $("staff-review-comment").focus();
+    if (canReview) $("staff-review-comment").focus();
   } catch (error) {
     showStaffError(error.message);
   } finally { button.disabled = false; }
@@ -566,10 +584,12 @@ function versionItems(versions, noteUrl) {
   if (!versions.length) return [el("li", "subtle", "No changes since this note was submitted.")];
   return versions.map((version) => {
     const li = el("li");
-    const withdrawn = version.change_type === "withdrawn";
-    li.append(el("strong", "", (withdrawn ? "Withdrawn" : "Edited") + " by " + version.changed_by_fname + " " +
+    const action = { withdrawn: "Withdrawn", edited: "Edited", resubmitted: "Resubmitted" }[version.change_type];
+    const description = { withdrawn: " as it was when withdrawn", edited: " as it was before the edit",
+      resubmitted: " as it was before resubmission" }[version.change_type];
+    li.append(el("strong", "", action + " by " + version.changed_by_fname + " " +
       version.changed_by_lname + " · " + when(version.changed_at)));
-    li.append(el("p", "", "Saved copy: version " + version.version_number + (withdrawn ? " as it was when withdrawn" : " as it was before the edit") +
+    li.append(el("p", "", "Saved copy: version " + version.version_number + description +
       " · " + (version.note_type === "doctor" ? "Doctor" : "Parent") + " note" +
       (version.claimed_dates.length ? " · " + dateList(version.claimed_dates) : "")));
     const link = el("a", "text-button", "Download version " + version.version_number);
@@ -583,10 +603,15 @@ function renderNoteChange(note) {
   $("withdraw-confirm").hidden = true;
   $("note-change-error").hidden = true;
   $("note-change-actions").hidden = !note.can_change;
+  $("note-correction").hidden = !note.correction_request;
+  $("note-correction-comment").textContent = note.correction_request?.comment || "";
   let text = "The school has reviewed this note, so it can no longer be changed.";
   if (note.can_change) text = "You can edit or withdraw this note until the school reviews it.";
   else if (note.review_status === "withdrawn") text = "This note was withdrawn. It is kept here for your records.";
-  else if (note.review_status === "pending") text = "Only the person who submitted this note can change it.";
+  else if (note.review_status === "pending") text = note.submitted_by_you
+    ? "This corrected note is waiting for staff review." : "Only the person who submitted this note can change it.";
+  else if (note.correction_request) text = "The school is waiting for your corrected note.";
+  else if (note.review_status === "needs_correction") text = "The school requested a correction from the original sender.";
   $("note-change-text").textContent = text;
 }
 async function openNote(id, button) {
@@ -1028,11 +1053,15 @@ $("staff-review-form").addEventListener("submit", async (event) => {
   if (!decision || !comment) return;
   $("staff-review-form").setAttribute("aria-busy", "true");
   try {
-    await post("/api/staff/notes/" + noteId + "/review", { review_status: decision, comment });
+    await post("/api/staff/notes/" + noteId + "/review", {
+      review_status: decision, comment, revision: Number($("staff-review-form").dataset.revision)
+    });
     $("staff-review-dialog").close();
     await refreshStaff();
   } catch (error) {
-    showStaffError(error.message);
+    $("staff-review-error").textContent = error.message;
+    $("staff-review-error").hidden = false;
+    $("staff-review-error").focus();
   } finally { $("staff-review-form").setAttribute("aria-busy", "false"); }
 });
 $("filters").addEventListener("submit", (event) => { event.preventDefault(); clearTimeout(searchTimer); refresh(); });
@@ -1043,6 +1072,7 @@ for (const id of ["reset-filters", "empty-reset"]) $(id).addEventListener("click
 $("submit-form").addEventListener("submit", submitNote);
 // F6: edit and withdraw from the note viewer.
 $("edit-note").addEventListener("click", () => { if (state.currentNote) startEdit(state.currentNote); });
+$("revise-note").addEventListener("click", () => { if (state.currentNote?.correction_request) startEdit(state.currentNote); });
 $("withdraw-note").addEventListener("click", () => {
   $("note-change-actions").hidden = true;
   $("withdraw-confirm").hidden = false;
@@ -1054,7 +1084,11 @@ $("withdraw-cancel").addEventListener("click", () => {
   $("withdraw-note").focus();
 });
 $("withdraw-yes").addEventListener("click", withdrawCurrentNote);
-$("cancel-edit").addEventListener("click", () => { resetSubmitForm(); location.hash = "#absences"; });
+$("cancel-edit").addEventListener("click", () => {
+  const backTo = state.editing?.correctionId ? "#notes" : "#absences";
+  resetSubmitForm();
+  location.hash = backTo;
+});
 // F9: help requests for parents and staff.
 $("help-form").addEventListener("submit", sendHelpRequest);
 $("support-reply-form").addEventListener("submit", sendSupportReply);

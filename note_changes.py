@@ -1,9 +1,4 @@
-"""F6: a parent edits or withdraws a pending note they submitted. Standard library only.
-
-Before every change, the note as it is right now is copied into note_versions,
-so the original submission and every earlier version stay in its history.
-Once the school has reviewed a note, nothing about it can change.
-"""
+"""Save note versions for pending changes and requested corrections."""
 from datetime import date, datetime, timezone
 
 from common import APIError, submission_dates, uploaded_note
@@ -24,10 +19,13 @@ def claimed_dates_for(db, note_id):
 def note_versions(db, note_id):
     """Earlier versions of a note, newest first, without their file contents."""
     versions = []
-    for row in db.execute("""SELECT v.version_number, v.change_type, v.changed_at,
+    for row in db.execute("""SELECT v.version_number,
+            CASE WHEN r.correction_review_id IS NOT NULL THEN 'resubmitted'
+                 ELSE v.change_type END AS change_type, v.changed_at,
             v.note_type, v.filename, v.mime_type, v.claimed_dates,
             u.user_fname AS changed_by_fname, u.user_lname AS changed_by_lname
             FROM note_versions v JOIN users u ON u.user_id = v.changed_by
+            LEFT JOIN note_resubmissions r ON r.note_id = v.note_id AND r.version_number = v.version_number
             WHERE v.note_id = ? ORDER BY v.version_number DESC""", (note_id,)):
         version = dict(row)
         version["claimed_dates"] = [day for day in version["claimed_dates"].split(",") if day]
@@ -85,11 +83,33 @@ def add_change_details(db, parent_id, note):
     note["submitted_by_you"] = submitted_by == parent_id
     note["can_change"] = change_block(db, note_id, submitted_by, parent_id,
                                       note["review_status"]) is None
+    note["correction_request"] = (correction_request(db, note_id, note["review_status"])
+                                  if note["submitted_by_you"] else None)
     note["template_fields"] = None
-    if note["can_change"] and note["mime_type"] == "text/plain":
+    if (note["can_change"] or note["correction_request"]) and note["mime_type"] == "text/plain":
         note["template_fields"] = template_fields(
             bytes(note["note"]).decode("utf-8", errors="replace"), note["note_type"])
     return note
+
+
+def correction_request(db, note_id, status):
+    if status != "needs_correction":
+        return None
+    row = db.execute("""SELECT review_id, review_status, comment FROM note_review_history
+        WHERE note_id = ?
+        ORDER BY review_id DESC LIMIT 1""", (note_id,)).fetchone()
+    if row is None or row["review_status"] != "needs_correction":
+        return None
+    return {"review_id": row["review_id"], "comment": row["comment"]}
+
+
+def note_for_update(db, note_id):
+    row = db.execute("""SELECT n.note_id, n.user_id, n.note, m.note_type, m.review_status,
+        m.filename, m.mime_type FROM notes n JOIN note_metadata m ON m.note_id = n.note_id
+        WHERE n.note_id = ?""", (note_id,)).fetchone()
+    if row is None:
+        raise APIError(404, "Note not found.")
+    return row
 
 
 def locked_note(db, parent_id, note_id):
@@ -98,11 +118,7 @@ def locked_note(db, parent_id, note_id):
     Run after BEGIN IMMEDIATE, so a staff review cannot slip in between this
     check and the parent's change.
     """
-    row = db.execute("""SELECT n.note_id, n.user_id, n.note, m.note_type, m.review_status,
-        m.filename, m.mime_type FROM notes n JOIN note_metadata m ON m.note_id = n.note_id
-        WHERE n.note_id = ?""", (note_id,)).fetchone()
-    if row is None:
-        raise APIError(404, "Note not found.")
+    row = note_for_update(db, note_id)
     blocked = change_block(db, note_id, row["user_id"], parent_id, row["review_status"])
     if blocked:
         raise APIError(*blocked)
@@ -190,6 +206,46 @@ def edit_note(db, parent_id, current, payload, make_template):
     return {"note_id": note_id, "note_type": note_type, "review_status": "pending",
             "submitted_at": current["submitted_at"], "filename": filename,
             "mime_type": mime_type, "claimed_dates": dates, "linked_dates": linked,
+            "unmatched_dates": [day for day in dates if day not in linked],
+            "saved_version": version}
+
+
+def resubmit_note(db, sender_id, current, payload, make_document):
+    """Replace a requested correction inside the caller's write transaction."""
+    note_id = current["note_id"]
+    row = note_for_update(db, note_id)
+    if row["user_id"] != sender_id:
+        raise APIError(403, "Only the account that submitted this note can revise it.")
+    request = correction_request(db, note_id, row["review_status"])
+    request_id = payload.get("correction_review_id")
+    if request is None or type(request_id) is not int or request_id != request["review_id"]:
+        raise APIError(409, "The correction request changed. Open the note again to see its current status.")
+    if payload.get("student_id", current["student_id"]) != current["student_id"]:
+        raise APIError(400, "The child on a correction must match the original note.")
+    if payload.get("note_type", row["note_type"]) != row["note_type"]:
+        raise APIError(400, "The note type on a correction must match the original note.")
+    dates = submission_dates(payload)
+    method = payload.get("method")
+    if method == "template":
+        document = make_document(dates)
+    elif method == "scan":
+        if payload.get("file_data") is None and payload.get("filename") is None and row["mime_type"] != "text/plain":
+            document = (row["note"], row["filename"], row["mime_type"])
+        else:
+            document = uploaded_note(payload)
+    else:
+        raise APIError(400, "Choose a template or an uploaded scan.")
+    content, filename, mime_type = document
+    version = save_version(db, row, sender_id, "edited", now_utc())
+    linked = relink(db, note_id, current["student_id"], dates)
+    db.execute("UPDATE notes SET note = ? WHERE note_id = ?", (content, note_id))
+    db.execute("""UPDATE note_metadata SET review_status = 'pending', filename = ?, mime_type = ?
+        WHERE note_id = ?""", (filename, mime_type, note_id))
+    db.execute("INSERT INTO note_resubmissions VALUES (?, ?, ?)", (request_id, note_id, version))
+    db.execute("INSERT INTO note_notifications (note_id, resubmission_review_id) VALUES (?, ?)",
+               (note_id, request_id))
+    return {"note_id": note_id, "review_status": "pending", "submitted_at": current["submitted_at"],
+            "claimed_dates": dates, "linked_dates": linked,
             "unmatched_dates": [day for day in dates if day not in linked],
             "saved_version": version}
 

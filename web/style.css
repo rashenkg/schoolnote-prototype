@@ -120,6 +120,18 @@ button.nav-link{border:0;background:none;width:100%;text-align:left;font:inherit
 .check-list[hidden],#user-doctor-field[hidden]{display:none}
 .note-source{padding:0 24px 10px;font-size:11px;color:#60737e}
 .student-confirm{background:var(--blue-light);border-radius:8px;padding:10px 14px;font-weight:600;margin-bottom:16px}
+.correction-notice {
+    background: #f4effa;
+    border-inline-start: 3px solid #795c9c;
+    border-radius: 7px;
+    color: #513970;
+    margin: 0 0 16px;
+    padding: 12px 14px;
+    overflow-wrap: anywhere;
+}
+.correction-notice p { margin-top: 4px; white-space: pre-wrap; }
+.correction-notice button { margin-top: 10px; }
+.note-correction { margin-inline: clamp(16px, 4vw, 24px); }
 .doctor-history{margin-top:22px}
 .empty-line{padding:18px 24px}
 #access .table-scroll{margin-top:14px}

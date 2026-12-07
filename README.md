@@ -1,6 +1,6 @@
 # SchoolNote — Family, School and Provider Portal
 
-Prepared for CSC430. This is a runnable **standalone classroom prototype** with four signed-in portals: parents, attendance staff, healthcare providers and school administrators. It covers note submission, absence history, staff review, account management, doctor submissions, pending-note changes (F6), the absence policy (F7), note status email (F8), and technical help (F9). All records are fictional.
+Prepared for CSC430. This is a runnable **standalone classroom prototype** with four signed-in portals: parents, attendance staff, healthcare providers and school administrators. It covers note submission, correction resubmission (F3), absence history, staff review, account management, doctor submissions, pending-note changes (F6), the absence policy (F7), note status email (F8), and technical help (F9). All records are fictional.
 
 ## Run
 
@@ -34,6 +34,20 @@ python3 manage.py reset-password you@example.test
 ```
 
 The default database is `data/db.sqlite3`. Git ignores it because it holds password hashes. Pass `--db path/to/file.sqlite3` to both `manage.py` (before the command) and `server.py` to use another file. The initializer accepts an existing SchoolNote demo database, a new empty database, or the empty four-table scaffold. Existing demo records are preserved when the account, notification, note history, and technical help tables are added.
+
+## F3 correction resubmission walkthrough
+
+Run the root portal in capture mode using the presentation command below. Sign in as Maria and Casey in separate browser sessions.
+
+1. As Maria, open **Submit a note** and follow **Read the school absence policy** for F7. Submit a template for Noah Bennett with both dates set to September 28, 2026. Keep the note number.
+2. As Casey, open **Review note** for that number. Enter “Please confirm the absence date and briefly explain the reason” and choose **Request correction**. The staff view shows that the note is waiting for the sender.
+3. As Maria, open **Submitted notes** and find the same note. **Revise and resubmit** opens the form with the staff comment and the original details. Change the reason, keep the dates if they are correct, and click **Resubmit for review**.
+4. As Casey, reopen the same note. It is **Pending**, with a **Corrected note received** notice, the previous staff comment, and a downloadable earlier version. Approve the corrected note with a comment.
+5. In Maria's **Demo email inbox**, show **Received**, **Returned for correction**, **Resubmitted for review**, and **Approved** for the same note number. Use **Refresh inbox** if the latest message is still arriving.
+
+To show the provider path, have Maria create a code in **Doctor access** so Dr. Sam can submit the original note for Noah on October 22, 2026. Once Casey requests a correction, Dr. Sam uses **Revise and resubmit** under **Your submissions**. The existing provider authorization covers that note, so the doctor can correct it directly from the history. Their inbox receives the new receipt.
+
+The original sender can correct dates, text, or the attachment. A correction keeps the original student, note type, submission date, and note number. Leaving the file empty in scan mode keeps the existing attachment. The app saves the previous version, returns the note to Pending, and queues the receipt in one transaction. Staff decisions resume after resubmission. F6 still handles edits and withdrawals before the first review.
 
 ## F7 and F8 classroom walkthrough
 
@@ -83,8 +97,8 @@ Use the same presentation database and sign in as Maria and Casey.
 - Only the account that submitted a note can change it, and only while it is Pending and has no staff review. Other guardians of the child get 403. Notes sent by a doctor through **Doctor access** can't be changed by the parent.
 - The child can't change in an edit. The note type, dates and answers can, and the parent can switch between template and scan. Leaving the file empty keeps the current scan. The same date rule as a new note applies.
 - Before every edit or withdrawal, the current document, type, filename, MIME type and claimed dates are copied into `note_versions`. Parents and staff can download every saved version.
-- Withdrawn notes are final. Staff reviews of them return 409. Edits and withdrawals send no email; F8's receipt and decision emails are unchanged.
-- Database triggers back up these rules. Saved versions can't be changed or deleted, a final note's document and status can't change, and only a Pending note can become Withdrawn. Needs Correction is left open so F3 can let senders revise those notes.
+- Withdrawn notes are final. Staff reviews of them return 409. F8 sends messages for submissions, correction resubmissions, and staff decisions.
+- Database triggers protect saved versions and final notes. Only a Pending note can become Withdrawn. A correction request opens the separate F3 workflow.
 
 ### F9 rules
 
@@ -94,7 +108,7 @@ Use the same presentation database and sign in as Maria and Casey.
 
 ### Database upgrade
 
-`schema.sql` now allows the `withdrawn` review status. `note_history_schema.sql` (F6) and `support_schema.sql` (F9) are added at startup like the account and notification tables. An existing demo database is upgraded the first time the server or `manage.py` starts. SQLite can't change a CHECK constraint in place, so `note_metadata` is rebuilt with every row copied, in one transaction. `tests/test_withdrawn_upgrade.py` checks that every table keeps its rows.
+`schema.sql` allows the `withdrawn` review status. The note history, support, and correction tables are added at startup. An existing demo database is upgraded the first time the server or `manage.py` starts. For the withdrawal constraint, `note_metadata` is rebuilt with every row copied in one transaction. For F3, the email queue gains a reference and a unique receipt per correction request while preserving its existing events.
 
 ## Accounts and sign-in
 
@@ -149,7 +163,7 @@ Rules to confirm with the team:
 - **The same absence rule applies to doctors.** A doctor cannot send a note before the school records the absence; the code stays usable.
 - **Weekends are left out of claimed dates**, and one note can span at most 31 calendar days.
 
-Correction resubmission after a staff request, text recognition, and phone camera capture remain future work. This demo runs on the computer hosting the server at `127.0.0.1`.
+Text recognition and phone camera capture remain future work. This demo runs on the computer hosting the server at `127.0.0.1`.
 
 ## Task 4 acceptance criteria
 
@@ -210,9 +224,10 @@ The vanilla JavaScript frontend uses relative same-origin URLs and no frontend f
 | `GET /api/staff/overview` | All students and matching absence records for the signed-in staff member's schools |
 | `GET /api/staff/notes/{id}` | Campus-authorized note, claimed dates, linked school records, and review history |
 | `GET /api/staff/notes/{id}/file` | Campus-authorized attachment download or inline preview |
-| `POST /api/staff/notes/{id}/review` | Review decision (`approved`, `rejected`, or `needs_correction`) with a required comment. Withdrawn notes return 409 |
+| `POST /api/staff/notes/{id}/review` | Decision with a required comment. Send the `revision` from the staff note detail to review a resubmitted version. |
 | `POST /api/notes/{id}/edit` | F6. Same JSON as a submission without `student_id`. For a scan, omit `filename` and `file_data` to keep the file. Returns `{note: {..., saved_version}}`. 403 if not the submitter; 409 if reviewed, withdrawn, or no date matches an absence |
 | `POST /api/notes/{id}/withdraw` | F6. Body `{}`. Sets `withdrawn`; same 403 and 409 rules |
+| `POST /api/notes/{id}/resubmit` | F3. Original parent sender supplies `correction_review_id`, corrected dates, and the template or scan fields. |
 | `GET /api/notes/{id}/versions/{n}/file` | F6. A saved earlier version for the note's family (`?view=1` for inline) |
 | `GET /api/staff/notes/{id}/versions/{n}/file` | F6. The same for staff at the note's school |
 | `GET /api/support` | F9. `{requests: [...]}` for the signed-in parent |
@@ -227,6 +242,8 @@ The vanilla JavaScript frontend uses relative same-origin URLs and no frontend f
 | `POST /api/provider-codes/{id}/revoke` | Cancels an unused code |
 | `POST /api/doctor/lookup` | `{code}`; returns the child's name, grade and school |
 | `POST /api/doctor/notes` | `{code, method, start_date, end_date}` plus `reason` or `filename` and `file_data` |
+| `GET /api/doctor/notes/{id}/correction` | Staff comment and current fields for the doctor's own note awaiting correction. |
+| `POST /api/doctor/notes/{id}/resubmit` | F3. Same document fields as a doctor submission, with the `correction_review_id` from the correction detail in place of the code. |
 | `GET /api/doctor/notes` | The doctor's profile and own submissions |
 | `GET /api/doctor/notes/{id}/file` | A document the doctor sent |
 | `GET /api/admin/users`, `/directory`, `/audit` | Accounts; schools and students; recent events |
@@ -242,7 +259,7 @@ Child objects include `student_id`, `student_fname`, `student_lname`, `grade`, `
 
 Staff overview filters are `q`, `start_date`, `end_date`, `attendance_status`, and `review_status`. Dates filter school absence days inclusively. Staff detail compares note-claimed dates to school absence records. The fictional note 1001 claims October 22–23 while the school ledger has October 22 only, to demonstrate a mismatch. All staff reads, downloads, and review writes are checked against the staff member's assigned schools on the server.
 
-Review comments are required for every decision and limited to 1,000 characters. Approved, Rejected and Withdrawn notes are terminal. Staff can record another decision on a Needs Correction note. F6 allows parent changes to Pending notes before the first review. In-portal correction resubmission (F3) remains future work. Attendance records have their own status.
+Review comments are required for every decision and limited to 1,000 characters. Approved, Rejected and Withdrawn notes are terminal. Staff review a corrected note after the sender moves it back to Pending. Stale correction requests, duplicate resubmissions, and stale staff review revisions return 409. F6 allows parent changes to Pending notes before the first review. Attendance records have their own status.
 
 Parent note details (`GET /api/notes/{id}`) also include `claimed_dates`, `versions`, `can_change`, `submitted_by_you` and, for editable template notes, `template_fields` used to fill in the edit form. Staff note details include `versions`.
 
