@@ -4,13 +4,36 @@ Prepared for CSC430. This is a runnable **standalone classroom prototype** with 
 
 ## Run
 
-Python 3.9+; standard library only.
+### 1. Get SchoolNote onto the demo laptop
+
+Use the `main` branch of [the SchoolNote repository](https://github.com/rashenkg/schoolnote-prototype). If you have Git and this is your first time setting up the project, open Terminal on macOS or PowerShell on Windows and run these commands from the folder where you want to keep it.
 
 ```bash
-python3 server.py
+git clone --branch main https://github.com/rashenkg/schoolnote-prototype.git
+cd schoolnote-prototype
 ```
 
-Open http://127.0.0.1:8000 and sign in. On Windows with the Python launcher, use `py -3 server.py`. For another local port, pass `--port 8001`. Stop with Ctrl+C.
+If you already cloned SchoolNote, open a terminal in that checkout and run `git switch main` followed by `git pull --ff-only`. If Git asks you to resolve local changes, keep your existing copy and clone into a separate folder for the demo.
+
+For setup without Git, open the repository, select **main**, then choose **Code → Download ZIP**. Extract the ZIP and open a terminal in the extracted folder. For either setup method, run the server from the folder that contains `server.py`.
+
+### 2. Start a rehearsal
+
+Use Python 3.9 or newer. Check with `python3 --version` on macOS or `py -3 --version` on Windows. If the command is missing or the version is older, install [Python](https://www.python.org/downloads/) and open a new terminal. SchoolNote uses the Python standard library and creates its own SQLite database and fictional demo accounts on first start.
+
+**macOS (Terminal)**
+
+```bash
+python3 server.py --db data/rehearsal.sqlite3 --mail-mode capture
+```
+
+**Windows (PowerShell)**
+
+```powershell
+py -3 server.py --db data/rehearsal.sqlite3 --mail-mode capture
+```
+
+Leave the terminal running and open [http://127.0.0.1:8000](http://127.0.0.1:8000) on that laptop. The address works on the laptop running SchoolNote. After setup, the local portal and **Demo email inbox** work offline. Capture mode keeps the messages in SchoolNote.
 
 ### Demo logins
 
@@ -24,9 +47,24 @@ The server creates these on first start. All use the password **`demo-fall-2026`
 | `alex.admin@example.test` | Administrator |
 | `dr.sam@example.test` | Doctor |
 
-**Doctor walkthrough:** sign in as Maria, open **Doctor access** and create a code for Noah. Sign in as the doctor, enter the code and use September 28, 2026 for both dates. Then sign in as Casey to review the document.
+### 3. Rehearse the handoff and start the class demo
 
-If someone changes a demo password or disables a demo account, `python3 manage.py demo-accounts` restores all five. Accounts that an administrator creates get a random temporary password instead. Other commands:
+1. On the demo laptop, sign in as Maria in one browser profile and Casey in another. Use a third profile or a different browser for Dr. Sam if you're showing the doctor workflow. Tabs in one profile share a sign-in.
+2. As Maria, open **Submit a note**, follow **Read the school absence policy**, then return to the form. Submit a template for Noah Bennett with both dates set to **September 28, 2026** and a fictional reason. Write down the note number and confirm that **Received** appears in Maria's **Demo email inbox**. As Casey, confirm you can open the same note for review. If you're presenting F3, continue at step 2 of the [correction walkthrough](#f3-correction-resubmission-walkthrough).
+3. Before class, stop the rehearsal with **Ctrl+C** and run the same command with `data/presentation.sqlite3` in place of `data/rehearsal.sqlite3`. Use a new filename if a previous run already used `data/presentation.sqlite3`. Starting with a new file restores the original fictional records for the demo.
+4. Sign in again in the profiles you plan to use, then leave Maria on **Submit a note** and Casey on the staff dashboard. When you hand off a submitted note, give the next presenter its number and current status. Keep it pending if the next presenter needs to review it.
+
+### Troubleshooting on the demo laptop
+
+- **Python can't find `server.py`.** Open the terminal in the extracted or cloned `schoolnote-prototype` folder, at the same level as `README.md`.
+- **The browser can't reach the site.** Check that the terminal is still running the server and open the address printed there. If port 8000 is already in use, add `--port 8001` to your startup command and open [http://127.0.0.1:8001](http://127.0.0.1:8001).
+- **The page says your account lacks access.** Return to the home page, verify the signed-in email, and open the correct role's page in its own browser profile. Use Maria for **Submit a note** and Casey for **Review note**.
+- **The note has no matching absence.** Select Noah Bennett and enter **September 28, 2026** for both dates on the parent template. For the doctor walkthrough, use **October 22, 2026** for both dates.
+- **The latest email is missing.** Open **Demo email inbox** in the submitting account, wait a moment, and click **Refresh inbox**. Check that you started the server with `--mail-mode capture`.
+
+### Account and database commands
+
+If someone changes a demo password or disables a demo account, run `python3 manage.py --db data/presentation.sqlite3 demo-accounts` to restore the five demo logins. Use the same database file as your server and replace `python3` with `py -3` on Windows. Sign in again afterward. Accounts created by an administrator get a random temporary password.
 
 ```bash
 python3 manage.py create-admin you@example.test --first-name Your --last-name Name
@@ -37,7 +75,7 @@ The default database is `data/db.sqlite3`. Git ignores it because it holds passw
 
 ## F3 correction resubmission walkthrough
 
-Run the root portal in capture mode using the presentation command below. Sign in as Maria and Casey in separate browser sessions.
+Follow [the demo setup](#run) and open Maria and Casey in separate browser profiles.
 
 1. As Maria, open **Submit a note** and follow **Read the school absence policy** for F7. Submit a template for Noah Bennett with both dates set to September 28, 2026. Keep the note number.
 2. As Casey, open **Review note** for that number. Enter “Please confirm the absence date and briefly explain the reason” and choose **Request correction**. The staff view shows that the note is waiting for the sender.
@@ -51,13 +89,7 @@ The original sender can correct dates, text, or the attachment. A correction kee
 
 ## F7 and F8 classroom walkthrough
 
-Set up a separate database before presenting:
-
-```bash
-python3 server.py --db data/presentation.sqlite3 --mail-mode capture
-```
-
-Open http://127.0.0.1:8000. In separate browser profiles, sign in as Maria (`maria@example.test`), Dr. Sam (`dr.sam@example.test`), and Casey (`casey.staff@example.test`). All use the demo password `demo-fall-2026`. For a fresh rehearsal, use a new database filename.
+Follow [the demo setup](#run) and open Maria, Dr. Sam, and Casey in separate browser profiles.
 
 For a team handoff, leave Maria on **Submit a note** and Casey signed in separately. Pass the number of a note Maria has submitted and staff can still review. If the F6 presenter edits that note, staff can review the edited version for F8. Use a separate note when demonstrating withdrawal.
 
