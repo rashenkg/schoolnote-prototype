@@ -1,6 +1,6 @@
 # SchoolNote — Family, School and Provider Portal
 
-Prepared for CSC430. This is a runnable **standalone classroom prototype** with four signed-in portals: parents, attendance staff, healthcare providers and school administrators. It covers Task 2 (note submission by template or scan), Task 4 (parent absence and note views), Task 5 (attendance staff view and review), password authentication, user management and doctor document submission. It is not integrated with the team's production application. All records are fictional.
+Prepared for CSC430. This is a runnable **standalone classroom prototype** with four signed-in portals: parents, attendance staff, healthcare providers and school administrators. It covers note submission, absence history, staff review, account management, doctor submissions, pending-note changes (F6), the absence policy (F7), note status email (F8), and technical help (F9). All records are fictional.
 
 ## Run
 
@@ -10,7 +10,7 @@ Python 3.9+; standard library only.
 python3 server.py
 ```
 
-Open http://127.0.0.1:8000 and sign in. For another local port: `python3 server.py --port 8001`. Stop with Ctrl+C.
+Open http://127.0.0.1:8000 and sign in. On Windows with the Python launcher, use `py -3 server.py`. For another local port, pass `--port 8001`. Stop with Ctrl+C.
 
 ### Demo logins
 
@@ -33,7 +33,7 @@ python3 manage.py create-admin you@example.test --first-name Your --last-name Na
 python3 manage.py reset-password you@example.test
 ```
 
-The default database is `data/db.sqlite3`. Git ignores it because it holds password hashes. Pass `--db path/to/file.sqlite3` to both `manage.py` (before the command) and `server.py` to use another file. The initializer accepts an existing SchoolNote demo database, a new empty database, or the empty four-table scaffold. An existing demo database gains the account and notification tables while preserving its records.
+The default database is `data/db.sqlite3`. Git ignores it because it holds password hashes. Pass `--db path/to/file.sqlite3` to both `manage.py` (before the command) and `server.py` to use another file. The initializer accepts an existing SchoolNote demo database, a new empty database, or the empty four-table scaffold. Existing demo records are preserved when the account, notification, note history, and technical help tables are added.
 
 ## F7 and F8 classroom walkthrough
 
@@ -44,6 +44,8 @@ python3 server.py --db data/presentation.sqlite3 --mail-mode capture
 ```
 
 Open http://127.0.0.1:8000. In separate browser profiles, sign in as Maria (`maria@example.test`), Dr. Sam (`dr.sam@example.test`), and Casey (`casey.staff@example.test`). All use the demo password `demo-fall-2026`. For a fresh rehearsal, use a new database filename.
+
+For a team handoff, leave Maria on **Submit a note** and Casey signed in separately. Pass the number of a note Maria has submitted and staff can still review. If the F6 presenter edits that note, staff can review the edited version for F8. Use a separate note when demonstrating withdrawal.
 
 1. As Maria, open **Submit a note** and follow **Read the school absence policy**. Show the three-school-day sample deadline, accepted reasons, and note instructions. The policy opens in a new tab so the form stays available. Its sample rules are for the demo, and the submission form applies the existing date and file checks.
 2. Submit a template for Noah Bennett for September 28, 2026. Use a brief fictional reason and keep the note number from the receipt. Open **Demo email inbox** to show **Received**.
@@ -64,6 +66,35 @@ To use a mail relay, use a separate test database with controlled test addresses
 - `SCHOOLNOTE_SMTP_USERNAME` and `SCHOOLNOTE_SMTP_PASSWORD` together if the relay requires authentication.
 
 The server validates the relay’s TLS certificate and negotiates STARTTLS before sending credentials or messages. SMTP mode delivers to the relay and hides the demo inbox. Use a separate database for each mode, since pending messages use the mode of the running server.
+
+## F6 and F9 classroom walkthrough
+
+Use the same presentation database and sign in as Maria and Casey.
+
+1. As Maria, submit a template for Emma Bennett for September 30, 2026. In **Absence history**, open it with **View note**. While a note is Pending, the parent who sent it sees **Edit note** and **Withdraw note**.
+2. Select **Edit note**. The form opens with the current answers filled in. Change the reason and select **Save changes**. Open the note again. **Note history** shows the edit with a download link for the original version.
+3. Select **Withdraw note**, then **Yes, withdraw**. The note shows **Withdrawn** and stays in the history. With the initial demo records, the September 30 absence offers **Submit note** again.
+4. Open **Get help**. Choose a topic, enter a subject and describe the problem, then select **Send to school staff**. The request appears under **Your help requests** as Open.
+5. As Casey, **Help requests** in the sidebar shows the open count. Open Maria's request, reply and set the status to **Resolved**. In **School overview**, filter by **Withdrawn** to show that staff can read the withdrawn note and its versions but can no longer review it.
+6. As Maria, open the request again to show Casey's reply. A resolved request can't take new replies, so the parent starts a new one if needed.
+
+### F6 rules
+
+- Only the account that submitted a note can change it, and only while it is Pending and has no staff review. Other guardians of the child get 403. Notes sent by a doctor through **Doctor access** can't be changed by the parent.
+- The child can't change in an edit. The note type, dates and answers can, and the parent can switch between template and scan. Leaving the file empty keeps the current scan. The same date rule as a new note applies.
+- Before every edit or withdrawal, the current document, type, filename, MIME type and claimed dates are copied into `note_versions`. Parents and staff can download every saved version.
+- Withdrawn notes are final. Staff reviews of them return 409. Edits and withdrawals send no email; F8's receipt and decision emails are unchanged.
+- Database triggers back up these rules. Saved versions can't be changed or deleted, a final note's document and status can't change, and only a Pending note can become Withdrawn. Needs Correction is left open so F3 can let senders revise those notes.
+
+### F9 rules
+
+- A request goes to staff at the school the parent's children attend. Parents see only their own requests. Staff see only requests for their assigned schools, with the parent's email and phone.
+- A staff reply to an Open request marks it In progress unless staff choose a status. Staff can set Open, In progress or Resolved at any time.
+- Subjects are limited to 120 characters and messages to 2,000. Doctors and administrators can't use these routes.
+
+### Database upgrade
+
+`schema.sql` now allows the `withdrawn` review status. `note_history_schema.sql` (F6) and `support_schema.sql` (F9) are added at startup like the account and notification tables. An existing demo database is upgraded the first time the server or `manage.py` starts. SQLite can't change a CHECK constraint in place, so `note_metadata` is rebuilt with every row copied, in one transaction. `tests/test_withdrawn_upgrade.py` checks that every table keeps its rows.
 
 ## Accounts and sign-in
 
@@ -118,7 +149,7 @@ Rules to confirm with the team:
 - **The same absence rule applies to doctors.** A doctor cannot send a note before the school records the absence; the code stays usable.
 - **Weekends are left out of claimed dates**, and one note can span at most 31 calendar days.
 
-Not included in this release: correction resubmission and note versions, text recognition, and phone camera capture. The server listens only on `127.0.0.1`, so a phone cannot reach it.
+Correction resubmission after a staff request, text recognition, and phone camera capture remain future work. This demo runs on the computer hosting the server at `127.0.0.1`.
 
 ## Task 4 acceptance criteria
 
@@ -179,7 +210,18 @@ The vanilla JavaScript frontend uses relative same-origin URLs and no frontend f
 | `GET /api/staff/overview` | All students and matching absence records for the signed-in staff member's schools |
 | `GET /api/staff/notes/{id}` | Campus-authorized note, claimed dates, linked school records, and review history |
 | `GET /api/staff/notes/{id}/file` | Campus-authorized attachment download or inline preview |
-| `POST /api/staff/notes/{id}/review` | Review decision (`approved`, `rejected`, or `needs_correction`) with a required comment |
+| `POST /api/staff/notes/{id}/review` | Review decision (`approved`, `rejected`, or `needs_correction`) with a required comment. Withdrawn notes return 409 |
+| `POST /api/notes/{id}/edit` | F6. Same JSON as a submission without `student_id`. For a scan, omit `filename` and `file_data` to keep the file. Returns `{note: {..., saved_version}}`. 403 if not the submitter; 409 if reviewed, withdrawn, or no date matches an absence |
+| `POST /api/notes/{id}/withdraw` | F6. Body `{}`. Sets `withdrawn`; same 403 and 409 rules |
+| `GET /api/notes/{id}/versions/{n}/file` | F6. A saved earlier version for the note's family (`?view=1` for inline) |
+| `GET /api/staff/notes/{id}/versions/{n}/file` | F6. The same for staff at the note's school |
+| `GET /api/support` | F9. `{requests: [...]}` for the signed-in parent |
+| `POST /api/support` | F9. `{category, subject, message}`; category is `sign_in`, `submitting`, `uploading`, `viewing` or `other`. Returns 201 with the request and its messages |
+| `GET /api/support/{id}` | F9. One of the parent's requests with its messages |
+| `POST /api/support/{id}/messages` | F9. Parent reply `{message}`; 409 once resolved |
+| `GET /api/staff/support` | F9. Requests for the staff member's schools and counts by status; optional `status` filter |
+| `GET /api/staff/support/{id}` | F9. One request with its messages and the parent's contact details |
+| `POST /api/staff/support/{id}/messages` | F9. Staff reply `{message, status?}`; status is `open`, `in_progress` or `resolved` |
 | `GET /api/provider-codes` | Parent's codes and their state |
 | `POST /api/provider-codes` | `{student_id}`; returns the new code once |
 | `POST /api/provider-codes/{id}/revoke` | Cancels an unused code |
@@ -200,7 +242,9 @@ Child objects include `student_id`, `student_fname`, `student_lname`, `grade`, `
 
 Staff overview filters are `q`, `start_date`, `end_date`, `attendance_status`, and `review_status`. Dates filter school absence days inclusively. Staff detail compares note-claimed dates to school absence records. The fictional note 1001 claims October 22–23 while the school ledger has October 22 only, to demonstrate a mismatch. All staff reads, downloads, and review writes are checked against the staff member's assigned schools on the server.
 
-Review comments are required for every decision and limited to 1,000 characters. Approved and Rejected notes are terminal. A Needs Correction note can be reviewed again after the sender's separate resubmission workflow exists. This prototype records review events; it does not implement parent revisions or alter attendance status.
+Review comments are required for every decision and limited to 1,000 characters. Approved, Rejected and Withdrawn notes are terminal. Staff can record another decision on a Needs Correction note. F6 allows parent changes to Pending notes before the first review. In-portal correction resubmission (F3) remains future work. Attendance records have their own status.
+
+Parent note details (`GET /api/notes/{id}`) also include `claimed_dates`, `versions`, `can_change`, `submitted_by_you` and, for editable template notes, `template_fields` used to fill in the edit form. Staff note details include `versions`.
 
 ### Integration responsibilities
 
@@ -224,8 +268,7 @@ Task 5's school walkthrough and acceptance checklist are in `docs/task-5-handoff
 
 ### Checks completed for this standalone package
 
-- 64 automated tests passed on Linux with Python 3.14 and 3.9.
-- A scripted headless Chrome walkthrough covered demo sign-in for all four roles, parent note submission, code creation, doctor upload, staff approval, the demo inbox, the policy page, account creation with forced password change, disabling, session expiry and a phone-width layout.
+- See [requirement status and verification](status.md#verification) for the integrated build's test results.
 - Not checked: Safari, Firefox, physical phones, screen readers.
 
 ## Boundaries

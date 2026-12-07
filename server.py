@@ -22,7 +22,9 @@ from urllib.parse import parse_qs, urlsplit
 import admin
 import auth
 import doctor
+import help_requests
 import manage
+import note_changes
 import notifications
 from common import (APIError, MAX_UPLOAD_BYTES, connect, insert_note, single_line_field,
                     submission_dates, text_field, uploaded_note)
@@ -32,6 +34,8 @@ STATUSES = {"excused", "pending", "unexcused"}
 MAX_BODY = 8192
 # Base64 grows a file by a third; the rest leaves room for the other JSON fields.
 MAX_SUBMISSION_BODY = MAX_UPLOAD_BYTES * 4 // 3 + 8192
+# F9 messages can be 2,000 characters, which can pass MAX_BODY once encoded as JSON.
+MAX_SUPPORT_BODY = 16 * 1024
 
 
 def get_children(db, parent_id):
@@ -164,7 +168,7 @@ def get_note(db, parent_id, note_id):
     return result
 
 
-def template_note(payload, note_type, student, parent, dates, submitted_at):
+def template_note(payload, note_type, student, parent, dates, submitted_at, edited_on=None):
     """Generate the note text on the server so its layout cannot be altered."""
     reason = text_field(payload, "reason", "the reason", 1000)
     signer = single_line_field(payload, "signer", "the signer's name", 100)
@@ -188,7 +192,10 @@ def template_note(payload, note_type, student, parent, dates, submitted_at):
     else:
         lines.append(f"Signed by parent or guardian: {signer}")
     lines += [f"Submitted by: {parent['user_fname']} {parent['user_lname']}",
-              f"Submitted on: {submitted_at}", ""]
+              f"Submitted on: {submitted_at}"]
+    if edited_on:
+        lines.append(f"Edited on: {edited_on}")
+    lines.append("")
     return "\n".join(lines).encode("utf-8"), f"{note_type}_note_{dates[0]}.txt", "text/plain"
 
 
@@ -267,7 +274,7 @@ def get_staff_overview(db, staff_id, query):
         where.append("a.status = ?")
         values.append(attendance_status)
     review_status = query.get("review_status", [""])[0]
-    review_statuses = {"pending", "approved", "rejected", "needs_correction", "accepted"}
+    review_statuses = {"pending", "approved", "rejected", "needs_correction", "accepted", "withdrawn"}
     if review_status:
         if review_status not in review_statuses:
             raise APIError(400, "Choose a valid note review status.")
@@ -339,6 +346,7 @@ def get_staff_note(db, staff_id, note_id, include_blob=False):
         FROM note_review_history h JOIN users u ON u.user_id = h.reviewer_user_id
         WHERE h.note_id = ? ORDER BY h.review_id DESC""", (note_id,))]
     result["provider"] = doctor.provider_for_note(db, note_id)
+    result["versions"] = note_changes.note_versions(db, note_id)
     return result
 
 
@@ -521,6 +529,18 @@ class PortalHandler(BaseHTTPRequestHandler):
         staff_id = self.require(db, "attendance_staff")["user_id"]
         if path == "/api/staff/overview":
             return self.respond(200, get_staff_overview(db, staff_id, query))
+        if path == "/api/staff/support":
+            return self.respond(200, help_requests.list_for_staff(
+                db, staff_campuses(db, staff_id), query))
+        match = re.fullmatch(r"/api/staff/support/([0-9]{1,18})", path)
+        if match:
+            return self.respond(200, {"request": help_requests.get_request(
+                db, int(match[1]), campuses=staff_campuses(db, staff_id))})
+        match = re.fullmatch(r"/api/staff/notes/([0-9]{1,18})/versions/([0-9]{1,9})/file", path)
+        if match:
+            get_staff_note(db, staff_id, int(match[1]))  # school check
+            row = note_changes.version_file(db, int(match[1]), int(match[2]))
+            return self.send_document(row["note"], row["filename"], row["mime_type"], query)
         match = re.fullmatch(r"/api/staff/notes/([0-9]{1,18})(/file)?", path)
         if not match:
             raise APIError(404, "Page not found.")
@@ -543,10 +563,23 @@ class PortalHandler(BaseHTTPRequestHandler):
             return self.respond(200, {"notes": get_notes(db, parent, query)})
         if path == "/api/provider-codes":
             return self.respond(200, {"codes": doctor.list_codes(db, parent)})
+        if path == "/api/support":
+            return self.respond(200, {"requests": help_requests.list_for_parent(db, parent)})
+        match = re.fullmatch(r"/api/support/([0-9]{1,18})", path)
+        if match:
+            return self.respond(200, {"request": help_requests.get_request(
+                db, int(match[1]), parent_id=parent)})
+        match = re.fullmatch(r"/api/notes/([0-9]{1,18})/versions/([0-9]{1,9})/file", path)
+        if match:
+            get_note(db, parent, int(match[1]))  # family check
+            row = note_changes.version_file(db, int(match[1]), int(match[2]))
+            return self.send_document(row["note"], row["filename"], row["mime_type"], query)
         match = re.fullmatch(r"/api/notes/([0-9]{1,18})(/file)?", path)
         if not match:
             raise APIError(404, "Page not found.")
         note = get_note(db, parent, int(match[1]))
+        if not match[2]:
+            note_changes.add_change_details(db, parent, note)
         content = bytes(note.pop("note"))
         if match[2]:
             return self.send_document(content, note["filename"], note["mime_type"], query)
@@ -580,6 +613,12 @@ class PortalHandler(BaseHTTPRequestHandler):
             (r"/api/logout", None, self.post_logout),
             (r"/api/auth/password", None, self.post_password),
             (r"/api/notes", "parent", self.post_note),
+            (r"/api/notes/([0-9]{1,18})/edit", "parent", self.post_note_edit),
+            (r"/api/notes/([0-9]{1,18})/withdraw", "parent", self.post_note_withdraw),
+            (r"/api/support", "parent", self.post_support),
+            (r"/api/support/([0-9]{1,18})/messages", "parent", self.post_support_message),
+            (r"/api/staff/support/([0-9]{1,18})/messages", "attendance_staff",
+             self.post_staff_support_message),
             (r"/api/provider-codes", "parent", self.post_code),
             (r"/api/provider-codes/([0-9]{1,18})/revoke", "parent", self.post_code_revoke),
             (r"/api/doctor/lookup", "doctor", self.post_lookup),
@@ -599,8 +638,9 @@ class PortalHandler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             raise APIError(400, "Invalid request.") from None
-        upload = path in ("/api/notes", "/api/doctor/notes")
-        if length < 0 or length > (MAX_SUBMISSION_BODY if upload else MAX_BODY):
+        upload = path in ("/api/notes", "/api/doctor/notes") or path.endswith("/edit")
+        limit = MAX_SUBMISSION_BODY if upload else MAX_SUPPORT_BODY if "/support" in path else MAX_BODY
+        if length < 0 or length > limit:
             raise APIError(413, "Request is too large.")
         if path == "/api/logout":
             return handler(length)
@@ -668,6 +708,39 @@ class PortalHandler(BaseHTTPRequestHandler):
     def post_note(self, session, payload):
         self.write(lambda db: {"note": create_note(db, session["user_id"], payload)}, 201)
 
+    def write_checked(self, action, status=200):
+        """Like write(), but a database trigger refusing the change answers 409."""
+        try:
+            self.write(action, status)
+        except sqlite3.IntegrityError:
+            raise APIError(409, "This record changed and can no longer be updated. "
+                                "Reload the page and try again.") from None
+
+    def post_note_edit(self, session, payload, note_id):
+        parent = session["user_id"]
+        self.write_checked(lambda db: {"note": note_changes.edit_note(
+            db, parent, get_note(db, parent, note_id), payload, template_note)})
+
+    def post_note_withdraw(self, session, _payload, note_id):
+        def action(db):
+            get_note(db, session["user_id"], note_id)  # family check
+            return {"note": note_changes.withdraw_note(db, session["user_id"], note_id)}
+        self.write_checked(action)
+
+    def post_support(self, session, payload):
+        self.write(lambda db: {"request": help_requests.create_request(
+            db, session["user_id"], payload)}, 201)
+
+    def post_support_message(self, session, payload, request_id):
+        self.write(lambda db: {"request": help_requests.add_message(
+            db, request_id, session["user_id"], "parent", payload)}, 201)
+
+    def post_staff_support_message(self, session, payload, request_id):
+        staff_id = session["user_id"]
+        self.write(lambda db: {"request": help_requests.add_message(
+            db, request_id, staff_id, "attendance_staff", payload,
+            campuses=staff_campuses(db, staff_id))}, 201)
+
     def post_code(self, session, payload):
         student_id = payload.get("student_id")
         if type(student_id) is not int or not 0 < student_id < 2 ** 62:
@@ -714,6 +787,8 @@ class PortalHandler(BaseHTTPRequestHandler):
         def action(db):
             db.execute("BEGIN IMMEDIATE")
             note = get_staff_note(db, session["user_id"], note_id)
+            if note["review_status"] == "withdrawn":
+                raise APIError(409, "The parent withdrew this note, so it can no longer be reviewed.")
             if note["review_status"] in {"approved", "accepted", "rejected"}:
                 raise APIError(409, "Approved and Rejected notes are terminal.")
             reviewed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")

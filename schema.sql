@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS note_metadata (
     note_id INTEGER PRIMARY KEY REFERENCES notes(note_id),
     note_type TEXT NOT NULL CHECK (note_type IN ('parent', 'doctor')),
     review_status TEXT NOT NULL CHECK (review_status IN
-        ('accepted', 'pending', 'approved', 'rejected', 'needs_correction')),
+        ('accepted', 'pending', 'approved', 'rejected', 'needs_correction', 'withdrawn')),
     submitted_at TEXT NOT NULL,
     filename TEXT NOT NULL,
     mime_type TEXT NOT NULL CHECK (mime_type IN

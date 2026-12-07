@@ -119,6 +119,9 @@
         <a class="nav-link" href="#access" data-view="access"><svg class="icon">
             <use href="#i-check" />
           </svg> Doctor access</a>
+        <a class="nav-link" href="#help" data-view="help"><svg class="icon">
+            <use href="#i-help" />
+          </svg> Get help</a>
         <a class="nav-link" href="/demo-inbox" target="_blank" rel="noopener" data-demo-inbox hidden>
           <svg class="icon"><use href="#i-note" /></svg> Demo email inbox <span class="sr-only">(opens in new tab)</span></a>
       </nav>
@@ -182,9 +185,9 @@
         </div>
 
         <section id="submit" class="submit-panel" hidden aria-labelledby="submit-title">
-          <h2 id="submit-title">New absence note</h2>
-          <p class="submit-intro">Use fictional information only. The school reviews each note and sets the attendance
-            status.</p>
+          <h2 id="submit-title" tabindex="-1">New absence note</h2>
+          <p id="submit-intro" class="submit-intro">Use fictional information only. The school reviews each note and
+            sets the attendance status.</p>
           <div id="submit-success" class="submit-success" role="status" tabindex="-1" hidden></div>
           <div id="submit-error" class="error error-banner" role="alert" tabindex="-1" hidden></div>
           <form id="submit-form" novalidate>
@@ -224,9 +227,13 @@
               <div class="field submit-full"><label for="submit-file">Scanned note</label><input id="submit-file"
                   type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
                 <p class="submit-hint">PDF, PNG, or JPEG, up to 5 MB. Enter the dates shown on the note above.</p>
+                <p id="submit-keep-file" class="submit-hint keep-file" hidden></p>
               </div>
             </div>
-            <button id="submit-button" class="button primary" type="submit">Submit note</button>
+            <div class="submit-actions">
+              <button id="submit-button" class="button primary" type="submit">Submit note</button>
+              <button id="cancel-edit" class="button secondary" type="button" hidden>Cancel</button>
+            </div>
           </form>
         </section>
 
@@ -243,6 +250,50 @@
           </form>
           <div id="access-new" class="submit-success" role="status" tabindex="-1" hidden></div>
           <div id="access-codes" class="table-scroll"></div>
+        </section>
+
+        <section id="help" class="help-view" hidden aria-labelledby="help-title">
+          <div class="submit-panel">
+            <h2 id="help-title">Get technical help</h2>
+            <p class="submit-intro">Having trouble with the website? Send a message to the staff at your child's
+              school and they will reply here. For questions about an attendance decision, contact the attendance
+              office.</p>
+            <div id="help-success" class="submit-success" role="status" tabindex="-1" hidden></div>
+            <div id="help-error" class="error error-banner" role="alert" tabindex="-1" hidden></div>
+            <form id="help-form" novalidate>
+              <div class="submit-grid">
+                <div class="field"><label for="help-category">What do you need help with?</label><select
+                    id="help-category">
+                    <option value="">Choose a topic</option>
+                    <option value="sign_in">Signing in or my password</option>
+                    <option value="submitting">Submitting a note</option>
+                    <option value="uploading">Uploading a scan</option>
+                    <option value="viewing">Viewing absences or notes</option>
+                    <option value="other">Something else</option>
+                  </select></div>
+                <div class="field"><label for="help-subject">Subject</label><input id="help-subject" maxlength="120"
+                    autocomplete="off" placeholder="My scan will not upload"></div>
+                <div class="field submit-full"><label for="help-message">Describe the problem</label><textarea
+                    id="help-message" maxlength="2000" rows="5"
+                    placeholder="What were you trying to do, and what happened? Never include your password or medical details."></textarea>
+                </div>
+              </div>
+              <button id="help-button" class="button primary" type="submit">Send to school staff</button>
+            </form>
+          </div>
+          <section class="records-panel help-requests" aria-labelledby="help-list-title">
+            <div class="records-heading">
+              <div>
+                <h2 id="help-list-title">Your help requests</h2>
+                <p id="help-count" role="status" aria-live="polite">Loading…</p>
+              </div>
+            </div>
+            <div id="help-list" class="support-list"></div>
+            <div id="help-empty" class="empty-state" hidden>
+              <h3>No help requests yet.</h3>
+              <p>Requests you send will show up here with replies from staff.</p>
+            </div>
+          </section>
         </section>
 
         <section id="guide" class="guide" hidden aria-labelledby="guide-title">
@@ -283,9 +334,12 @@
     <aside class="sidebar" aria-label="Attendance staff navigation">
       <a class="brand" href="#staff-overview"><span class="brand-mark">S<span>·</span></span><span>SchoolNote</span></a>
       <p class="sidebar-label">ATTENDANCE STAFF</p>
-      <nav><a class="nav-link active" href="#staff-overview" aria-current="page"><svg class="icon">
+      <nav><a class="nav-link" href="#staff-overview" data-staff-view="staff-overview"><svg class="icon">
             <use href="#i-home" />
-          </svg> School overview</a></nav>
+          </svg> School overview</a>
+        <a class="nav-link" href="#staff-help" data-staff-view="staff-help"><svg class="icon">
+            <use href="#i-help" />
+          </svg> Help requests <span id="staff-help-count" class="nav-count" hidden></span></a></nav>
       <div class="profile"><span id="staff-avatar" class="avatar"></span>
         <div><strong id="staff-name"></strong><small>Attendance staff</small></div>
       </div>
@@ -296,11 +350,13 @@
       <div class="demo-banner"><span><span class="live-dot"></span> Classroom prototype <span class="banner-detail">· All
             student records are fictional</span></span><span id="staff-campus-banner">School view</span></div>
       <header class="topbar">
-        <div class="breadcrumb">Attendance staff <span>/</span> <strong>School overview</strong></div><span
+        <div class="breadcrumb">Attendance staff <span>/</span> <strong id="staff-breadcrumb">School overview</strong>
+        </div><span
           class="term-label">SCHOOL TERM <strong>Sep – Oct 2026</strong></span>
       </header>
       <main id="staff-main" tabindex="-1">
         <div id="staff-error" class="error error-banner" role="alert" hidden></div>
+        <div id="staff-overview-area">
         <form id="staff-filters" class="filters" aria-label="Search school attendance records">
           <div class="field search-field"><label for="staff-search">Student name</label>
             <div class="input-icon"><svg class="icon">
@@ -322,6 +378,7 @@
               <option value="needs_correction">Needs Correction</option>
               <option value="approved">Approved</option>
               <option value="rejected">Rejected</option>
+              <option value="withdrawn">Withdrawn</option>
             </select></div>
           <button type="button" id="staff-reset" class="reset-button">Reset</button>
           <p class="filter-caption">Dates filter the absence date. A note may cover more than one day.</p>
@@ -341,6 +398,33 @@
           </div>
           <div class="panel-footnote"><span class="live-dot"></span> A note review decision does not automatically
             change attendance status. Only students at your assigned schools appear here.</div>
+        </section>
+        </div>
+        <section id="staff-help" hidden aria-labelledby="staff-help-title">
+          <div class="help-filter-bar">
+            <div class="field"><label for="staff-help-status">Request status</label><select id="staff-help-status">
+                <option value="">All requests</option>
+                <option value="open">Open</option>
+                <option value="in_progress">In progress</option>
+                <option value="resolved">Resolved</option>
+              </select></div>
+            <p class="filter-caption">Technical help requests from parents at your schools. Unresolved requests are
+              listed first.</p>
+          </div>
+          <div id="staff-help-summary" class="summary-grid help-stats" aria-label="Help request summary"></div>
+          <section class="records-panel" aria-labelledby="staff-help-title">
+            <div class="records-heading">
+              <div>
+                <h2 id="staff-help-title">Help requests</h2>
+                <p id="staff-help-records-count" role="status" aria-live="polite">Loading…</p>
+              </div>
+            </div>
+            <div id="staff-help-records" class="table-scroll" tabindex="0" aria-label="Help requests"></div>
+            <div id="staff-help-empty" class="empty-state" hidden>
+              <h3>No help requests in this view.</h3>
+              <p>Requests from parents at your schools will appear here.</p>
+            </div>
+          </section>
         </section>
         <footer class="page-footer"><span>SchoolNote · Attendance staff</span><span>School absence and review
             records</span></footer>
@@ -365,6 +449,10 @@
       <h3>Review history</h3>
       <ol id="staff-review-history"></ol>
     </section>
+    <section class="review-history-block">
+      <h3>Changes by the parent</h3>
+      <ol id="staff-version-history"></ol>
+    </section>
     <form id="staff-review-form" class="review-form">
       <label for="staff-review-comment">Staff comment <span class="subtle">emailed to the sender</span></label>
       <textarea id="staff-review-comment" maxlength="1000" required rows="3"
@@ -385,8 +473,51 @@
     <div id="note-meta" class="note-meta"></div>
     <p id="note-source" class="note-source"></p>
     <div id="note-preview" class="note-preview"></div>
+    <section class="review-history-block" aria-labelledby="note-history-title">
+      <h3 id="note-history-title">Note history</h3>
+      <ol id="note-history"></ol>
+    </section>
+    <section class="note-change review-history-block" aria-label="Change this note">
+      <p id="note-change-text" class="subtle"></p>
+      <div id="note-change-actions" class="review-actions" hidden>
+        <button id="edit-note" class="button secondary" type="button">Edit note</button>
+        <button id="withdraw-note" class="button danger" type="button">Withdraw note</button>
+      </div>
+      <div id="withdraw-confirm" class="withdraw-confirm" hidden>
+        <p><strong>Withdraw this note?</strong> The school will stop reviewing it. It stays in your history, and you
+          can't undo this.</p>
+        <div class="review-actions"><button id="withdraw-cancel" class="button secondary" type="button">Keep
+            note</button><button id="withdraw-yes" class="button danger" type="button">Yes, withdraw</button></div>
+      </div>
+      <p id="note-change-error" class="error" role="alert" hidden></p>
+    </section>
     <div class="dialog-footer"><span>Fictional classroom sample</span><a id="download-note" class="button primary"
         href="#" download>Download note</a></div>
+  </dialog>
+  <dialog id="support-dialog" aria-labelledby="support-title">
+    <div class="dialog-header">
+      <div>
+        <p class="eyebrow">HELP REQUEST</p>
+        <h2 id="support-title">Help request</h2>
+      </div><button id="close-support" class="close-button" aria-label="Close help request">×</button>
+    </div>
+    <div id="support-meta" class="note-meta"></div>
+    <ol id="support-thread" class="support-thread"></ol>
+    <form id="support-reply-form" class="review-form" novalidate>
+      <label for="support-reply">Your reply</label>
+      <textarea id="support-reply" maxlength="2000" rows="3" placeholder="Write a reply."></textarea>
+      <div id="support-status-field" class="support-status-field" hidden><label for="support-status">Status after
+          this reply</label><select id="support-status">
+          <option value="in_progress">In progress</option>
+          <option value="resolved">Resolved</option>
+          <option value="open">Open</option>
+        </select></div>
+      <p id="support-reply-error" class="error" role="alert" hidden></p>
+      <div class="review-actions"><button id="support-send" class="button primary" type="submit">Send
+          reply</button></div>
+    </form>
+    <p id="support-closed" class="support-closed" hidden>This request is resolved. If you still need help, send a new
+      request.</p>
   </dialog>
   <div id="admin-portal" class="app-shell staff-shell" hidden>
     <aside class="sidebar" aria-label="Administrator navigation">
