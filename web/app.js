@@ -632,6 +632,9 @@ async function start() {
   if (!session.user) { $("login").hidden = false; return; }
   $("login").hidden = true;
   if (session.user.must_change_password) { showPasswordPage(true); return; }
+  document.querySelectorAll("[data-demo-inbox]").forEach((link) => {
+    link.toggleAttribute("hidden", !session.user.demo_inbox);
+  });
   showPortalFor(session.user.role);
   if (session.user.role === "parent") await startPortal(session);
   else if (session.user.role === "attendance_staff") await startStaffPortal(session);

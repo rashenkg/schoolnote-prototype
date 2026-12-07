@@ -39,6 +39,8 @@ The parent portal remains available and continues to show only children associat
 
 `note_review_history` stores one event per staff decision: note ID, reviewer user ID, review status, comment, and UTC timestamp. It supplements the current status in `note_metadata`; it does not replace note versions or sender revisions.
 
+In the root portal, F8 also queues an email in the review transaction. The sender receives the status and the staff comment. Keep comments brief and leave out diagnoses and other private details. The README describes the demo inbox and SMTP delivery modes.
+
 ## Demo API contract
 
 All routes are local-demo routes in `server.py`.
