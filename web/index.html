@@ -119,6 +119,8 @@
         <a class="nav-link" href="#access" data-view="access"><svg class="icon">
             <use href="#i-check" />
           </svg> Doctor access</a>
+        <a class="nav-link" href="/demo-inbox" target="_blank" rel="noopener" data-demo-inbox hidden>
+          <svg class="icon"><use href="#i-note" /></svg> Demo email inbox <span class="sr-only">(opens in new tab)</span></a>
       </nav>
       <div class="profile"><span id="profile-avatar" class="avatar parent"></span>
         <div><strong id="profile-name"></strong><small>Parent account</small></div>
@@ -186,6 +188,8 @@
           <div id="submit-success" class="submit-success" role="status" tabindex="-1" hidden></div>
           <div id="submit-error" class="error error-banner" role="alert" tabindex="-1" hidden></div>
           <form id="submit-form" novalidate>
+            <p class="submit-intro"><a class="policy-link" href="/absence-policy" target="_blank" rel="noopener">
+              Read the school absence policy</a> <span>(opens in new tab)</span></p>
             <fieldset class="method-choice">
               <legend>How would you like to submit it?</legend>
               <label class="method-option"><input type="radio" name="submit-method" value="template"
@@ -362,9 +366,9 @@
       <ol id="staff-review-history"></ol>
     </section>
     <form id="staff-review-form" class="review-form">
-      <label for="staff-review-comment">Staff comment <span class="subtle">required for each decision</span></label>
+      <label for="staff-review-comment">Staff comment <span class="subtle">emailed to the sender</span></label>
       <textarea id="staff-review-comment" maxlength="1000" required rows="3"
-        placeholder="Explain the decision for the sender."></textarea>
+        placeholder="Explain the decision briefly. Leave out diagnoses and other private details."></textarea>
       <div class="review-actions"><button class="button primary" name="decision"
           value="approved">Approve</button><button class="button warning" name="decision"
           value="needs_correction">Request correction</button><button class="button danger" name="decision"
@@ -475,7 +479,11 @@
     <aside class="sidebar" aria-label="Healthcare provider navigation">
       <a class="brand" href="/"><span class="brand-mark">S<span>·</span></span><span>SchoolNote</span></a>
       <p class="sidebar-label">HEALTHCARE PROVIDER</p>
-      <nav><a class="nav-link active" href="/" aria-current="page"><svg class="icon"><use href="#i-note" /></svg> Submit documents</a></nav>
+      <nav>
+        <a class="nav-link active" href="/" aria-current="page"><svg class="icon"><use href="#i-note" /></svg> Submit documents</a>
+        <a class="nav-link" href="/demo-inbox" target="_blank" rel="noopener" data-demo-inbox hidden>
+          <svg class="icon"><use href="#i-note" /></svg> Demo email inbox <span class="sr-only">(opens in new tab)</span></a>
+      </nav>
       <div class="profile"><span id="doctor-avatar" class="avatar"></span>
         <div><strong id="doctor-name"></strong><small>Healthcare provider</small></div>
       </div>
@@ -498,6 +506,8 @@
           </form>
           <form id="doctor-note-form" hidden novalidate>
             <p id="doctor-student" class="student-confirm"></p>
+            <p class="submit-intro"><a class="policy-link" href="/absence-policy" target="_blank" rel="noopener">
+              Read the school absence policy</a> <span>(opens in new tab)</span></p>
             <fieldset class="method-choice">
               <legend>What are you sending?</legend>
               <label class="method-option"><input type="radio" name="doctor-method" value="scan" checked><span><strong>

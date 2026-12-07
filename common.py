@@ -111,6 +111,7 @@ def insert_note(db, user_id, student, note_type, dates, submitted_at, document):
                    [(note_id, day) for day in dates])
     db.executemany("INSERT INTO absence_note_assoc (absence_id, note_id) VALUES (?, ?)",
                    [(absence["absence_id"], note_id) for absence in absences])
+    db.execute("INSERT INTO note_notifications (note_id) VALUES (?)", (note_id,))
     linked = [absence["absence_date"] for absence in absences]
     return {"note_id": note_id, "note_type": note_type, "review_status": "pending",
             "submitted_at": submitted_at, "filename": filename, "mime_type": mime_type,

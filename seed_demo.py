@@ -7,9 +7,10 @@ DEMO_FILENAME = "db.sqlite3"
 PROJECT_SCAFFOLD_TABLES = {"campus", "campus_user_assoc", "notes", "users"}
 
 
-def apply_account_tables(db):
-    """Add the account, session and provider tables. Never alters existing tables."""
-    db.executescript((ROOT / "auth_schema.sql").read_text(encoding="utf-8"))
+def apply_extension_tables(db):
+    """Add account and notification tables while preserving existing demo records."""
+    for filename in ("auth_schema.sql", "notification_schema.sql"):
+        db.executescript((ROOT / filename).read_text(encoding="utf-8"))
 
 
 def initialize_demo(path):
@@ -29,7 +30,7 @@ def initialize_demo(path):
         if tables:
             if "schoolnote_demo_marker" in tables and db.execute(
                     "SELECT version FROM schoolnote_demo_marker").fetchone() == (1,):
-                apply_account_tables(db)
+                apply_extension_tables(db)
                 return
             counts = {table: db.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
                       for table in tables}
@@ -109,6 +110,6 @@ def initialize_demo(path):
             (1005, "2026-10-19"), (1006, "2026-10-13"),
             (2001, "2026-10-21")])
         db.commit()
-        apply_account_tables(db)
+        apply_extension_tables(db)
     finally:
         db.close()

@@ -49,6 +49,8 @@ Si aparece “Address already in use”, ejecuta `python3 server.py --port 8001`
 
 Abrir `web/index.html` directamente con doble clic no conecta la base de datos: debes iniciar `server.py`.
 
+Para presentar F7 y F8, abre **Read the school absence policy** dentro de **Submit a note**. Después de enviar una nota o registrar una decisión, abre **Demo email inbox** desde la cuenta que envió la nota. Los mensajes de la demostración se guardan en el equipo local. El recorrido completo está en la sección **F7 and F8 classroom walkthrough** del README.
+
 Para usar otra ruta de base de datos personalizada, ejecuta desde la carpeta raíz:
 
 ```bash

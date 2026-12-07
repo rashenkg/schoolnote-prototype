@@ -28,7 +28,38 @@ python3 manage.py create-admin you@example.test --first-name Your --last-name Na
 python3 manage.py reset-password you@example.test
 ```
 
-The default database is `data/db.sqlite3`. It is created on first use and is **not committed**, because it now holds password hashes. Pass `--db path/to/file.sqlite3` to both `manage.py` (before the command) and `server.py` to use another file. The initializer accepts an existing SchoolNote demo database, a new empty database, or the empty four-table scaffold; it refuses anything else. An existing demo database gains the account tables without losing records.
+The default database is `data/db.sqlite3`. Git ignores it because it holds password hashes. Pass `--db path/to/file.sqlite3` to both `manage.py` (before the command) and `server.py` to use another file. The initializer accepts an existing SchoolNote demo database, a new empty database, or the empty four-table scaffold. An existing demo database gains the account and notification tables while preserving its records.
+
+## F7 and F8 classroom walkthrough
+
+Set up a separate database before presenting:
+
+```bash
+python3 manage.py --db data/presentation.sqlite3 demo-accounts
+python3 server.py --db data/presentation.sqlite3 --mail-mode capture
+```
+
+Open http://127.0.0.1:8000. In separate browser profiles, sign in as Maria (`maria@example.test`), Dr. Sam (`dr.sam@example.test`), and Casey (`casey.staff@example.test`). Change each temporary password during setup. For a fresh rehearsal, use a new database filename in both commands.
+
+1. As Maria, open **Submit a note** and follow **Read the school absence policy**. Show the three-school-day sample deadline, accepted reasons, and note instructions. The policy opens in a new tab so the form stays available. Its sample rules are for the demo, and the submission form applies the existing date and file checks.
+2. Submit a template for Noah Bennett for September 28, 2026. Use a brief fictional reason and keep the note number from the receipt. Open **Demo email inbox** to show **Received**.
+3. As Maria, create a Noah Bennett code from **Doctor access**. As Dr. Sam, redeem the code and write a note for October 22, 2026. Show **Received** in Dr. Sam’s inbox.
+4. As Casey, find the two notes by their receipt numbers. Approve Maria’s note with “The dates match the attendance record.” Return Dr. Sam’s note for correction with “Please confirm the date on the document.” Reject the seeded pending note **1004** for Emma Bennett with “The document does not support the reported date.”
+5. Use **Refresh inbox** in both sender windows. Maria sees **Approved** and **Rejected** with the corresponding comments. Dr. Sam sees **Returned for correction** with the staff comment. Capture mode keeps all messages on the local machine.
+
+### Notification delivery
+
+The note and its receipt event commit together. A staff decision, its review history, and the email event also commit together. A background worker delivers confirmed events using the active submitter’s account email. A doctor who submits directly receives their own updates. A parent who enters a doctor note receives that note’s updates. Messages contain the note number, status, and any staff comment. The note and attachments remain in the portal. Staff should keep comments brief and leave out diagnoses and other private details.
+
+Capture mode is the default. Each parent or doctor can see their own last 50 captured messages. The queue starts empty when an existing demo database gains the new table. A future review of an existing note generates a new email. A restart resumes pending deliveries. Delivery failures retry with increasing delays up to five minutes. An interruption after an SMTP relay accepts a message can cause a retry with the same message ID.
+
+To use a mail relay, use a separate test database with controlled test addresses and start `python3 server.py --mail-mode smtp --db data/smtp-test.sqlite3`. Configure these environment variables before starting:
+
+- `SCHOOLNOTE_SMTP_HOST` and `SCHOOLNOTE_SMTP_FROM` for the relay hostname and sender email.
+- `SCHOOLNOTE_SMTP_PORT` for the relay’s STARTTLS port (defaults to 587).
+- `SCHOOLNOTE_SMTP_USERNAME` and `SCHOOLNOTE_SMTP_PASSWORD` together if the relay requires authentication.
+
+The server validates the relay’s TLS certificate and negotiates STARTTLS before sending credentials or messages. SMTP mode delivers to the relay and hides the demo inbox. Use a separate database for each mode, since pending messages use the mode of the running server.
 
 ## Accounts and sign-in
 
@@ -195,7 +226,7 @@ Task 5's school walkthrough and acceptance checklist are in `docs/task-5-handoff
 
 ## Boundaries
 
-This is a **classroom-only local prototype**. Sign-in is real, but the surrounding deployment is not: the server binds to `127.0.0.1`, has no HTTPS (so the cookie is not marked `Secure`), and does not encrypt the database or scan uploads for malware. There is no multi-factor authentication, email delivery or self-service password recovery. Anyone who can run commands on the computer can create an administrator. Do not deploy this server or use real student or health information; that needs a production web server, HTTPS, privacy review (FERPA, and HIPAA considerations for providers) and verified provider onboarding.
+This **classroom prototype** binds to `127.0.0.1` and uses HTTP with a local SQLite database. Use fictional student and health information. A production rollout would require HTTPS, encrypted data storage, upload scanning, verified provider onboarding, and school privacy review. Administrators are created from the terminal. Multi-factor authentication and self-service password recovery remain future work.
 
 Students, schools and attendance records still come from the seed data; the administrator portal manages accounts only. The API loads the small dataset in memory; paging would be needed for larger datasets.
 

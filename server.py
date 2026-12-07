@@ -12,14 +12,18 @@ import json
 import re
 import sqlite3
 from datetime import date, datetime, timezone
+from html import escape
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from string import Template
+from typing import cast
 from urllib.parse import parse_qs, urlsplit
 
 import admin
 import auth
 import doctor
+import notifications
 from common import (APIError, MAX_UPLOAD_BYTES, connect, insert_note, single_line_field,
                     submission_dates, text_field, uploaded_note)
 from seed_demo import ROOT, DEMO_FILENAME, initialize_demo
@@ -341,13 +345,15 @@ def get_staff_note(db, staff_id, note_id, include_blob=False):
 class PortalServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, db_path):
+    def __init__(self, address, db_path, demo_inbox=True):
         self.db_path = Path(db_path)
+        self.demo_inbox = demo_inbox
         super().__init__(address, PortalHandler)
 
 
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/absence-policy": ("absence-policy.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/admin.js": ("admin.js", "text/javascript; charset=utf-8"),
     "/doctor.js": ("doctor.js", "text/javascript; charset=utf-8"),
@@ -359,6 +365,10 @@ class PortalHandler(BaseHTTPRequestHandler):
     server_version = "SchoolNoteDemo"
     # Drop clients that stall mid-request instead of holding a thread forever.
     timeout = 30
+
+    @property
+    def portal_server(self) -> PortalServer:
+        return cast(PortalServer, self.server)
 
     def respond(self, code, data, content_type="application/json; charset=utf-8", extra=None):
         if isinstance(data, (dict, list)):
@@ -387,7 +397,7 @@ class PortalHandler(BaseHTTPRequestHandler):
             "Content-Disposition": f'{disposition}; filename="{safe_name or "note"}"'})
 
     def validate_local_request(self, mutation=False):
-        port = self.server.server_port
+        port = self.portal_server.server_port
         allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
         if self.headers.get("Host") not in allowed:
             raise APIError(403, "Use the local address printed in Terminal.")
@@ -429,15 +439,20 @@ class PortalHandler(BaseHTTPRequestHandler):
             if path in STATIC:
                 filename, mime = STATIC[path]
                 return self.respond(200, (ROOT / "web" / filename).read_bytes(), mime)
+            if path == "/demo-inbox":
+                return self.show_demo_inbox()
             if not path.startswith("/api/"):
                 raise APIError(404, "Page not found.")
-            with connect(self.server.db_path) as db:
+            with connect(self.portal_server.db_path) as db:
                 if path == "/api/session":
                     session = auth.load_session(db, self.session_cookie())
-                    user = session and {key: session[key] for key in
-                                        ("user_id", "user_fname", "user_lname", "email", "role")}
-                    if user:
+                    user = None
+                    if session is not None:
+                        user = {key: session[key] for key in
+                                ("user_id", "user_fname", "user_lname", "email", "role")}
                         user["must_change_password"] = bool(session["must_change_password"])
+                        user["demo_inbox"] = (self.portal_server.demo_inbox
+                                              and user["role"] in {"parent", "doctor"})
                     return self.respond(200, {"user": user,
                                               "csrf_token": session["csrf_token"] if session else None})
                 if path.startswith("/api/admin/"):
@@ -451,6 +466,28 @@ class PortalHandler(BaseHTTPRequestHandler):
             self.respond(exc.status, {"error": exc.message})
         except (OSError, sqlite3.Error):
             self.respond(500, {"error": "Could not read the records. Check the Terminal and try again."})
+
+    def show_demo_inbox(self):
+        if not self.portal_server.demo_inbox:
+            raise APIError(404, "The demo inbox is available in capture mode.")
+        with connect(self.portal_server.db_path) as db:
+            session = self.require(db)
+            if session["role"] not in {"parent", "doctor"}:
+                raise APIError(403, "The demo inbox belongs to the account that sent the note.")
+            messages = notifications.captured_messages(db, session["user_id"])
+        cards = []
+        for message in messages:
+            cards.append(
+                f'<article class="message"><h2>{escape(str(message["Subject"]))}</h2>'
+                f'<p><strong>From</strong> {escape(str(message["From"]))}<br>'
+                f'<strong>To</strong> {escape(str(message["To"]))}</p>'
+                f'<pre>{escape(str(message.get_content()))}</pre></article>'
+            )
+        template = Template((ROOT / "web" / "demo-inbox.html").read_text(encoding="utf-8"))
+        html = template.substitute(
+            messages="\n".join(cards) or "<p>Your note updates will appear here after you submit a note.</p>",
+        )
+        self.respond(200, html, "text/html; charset=utf-8")
 
     def get_admin(self, db, path):
         self.require(db, "admin")
@@ -565,7 +602,7 @@ class PortalHandler(BaseHTTPRequestHandler):
         if path == "/api/auth/login":
             return handler(length)
         def authorize():
-            with connect(self.server.db_path) as db:
+            with connect(self.portal_server.db_path) as db:
                 if path != "/api/auth/password":
                     return self.require(db, role)
                 session = auth.load_session(db, self.session_cookie())
@@ -584,12 +621,12 @@ class PortalHandler(BaseHTTPRequestHandler):
 
     def post_login(self, length):
         payload = self.read_json(length)
-        token = auth.login(self.server.db_path, payload.get("email"), payload.get("password"))
+        token = auth.login(self.portal_server.db_path, payload.get("email"), payload.get("password"))
         self.respond(200, {"ok": True}, extra=self.cookie_header(token))
 
     def post_logout(self, length):
         self.rfile.read(length)
-        with connect(self.server.db_path) as db:
+        with connect(self.portal_server.db_path) as db:
             session = auth.load_session(db, self.session_cookie())
             if session:
                 auth.end_session(db, self.session_cookie())
@@ -600,11 +637,11 @@ class PortalHandler(BaseHTTPRequestHandler):
         # Wrong current passwords count toward ending the session, so an
         # unattended browser cannot be used to guess it indefinitely.
         try:
-            with connect(self.server.db_path) as db:
+            with connect(self.portal_server.db_path) as db:
                 token = auth.change_password(db, session, payload)
         except APIError as exc:
             if exc.message == "The current password is incorrect.":
-                with connect(self.server.db_path) as db:
+                with connect(self.portal_server.db_path) as db:
                     auth.audit(db, "password_change_failed", session["user_id"])
                     failures = db.execute("""SELECT count(*) FROM audit_log WHERE actor_user_id = ?
                         AND action = 'password_change_failed' AND happened_at >= ?""",
@@ -617,7 +654,7 @@ class PortalHandler(BaseHTTPRequestHandler):
 
     def write(self, action, status=200):
         """Run one change in a transaction and answer only after it has committed."""
-        with connect(self.server.db_path) as db:
+        with connect(self.portal_server.db_path) as db:
             result = action(db)
         self.respond(status, result)
 
@@ -634,10 +671,10 @@ class PortalHandler(BaseHTTPRequestHandler):
         self.write(lambda db: doctor.revoke_code(db, session["user_id"], code_id) or {"ok": True})
 
     def post_lookup(self, session, payload):
-        self.respond(200, {"student": doctor.lookup(self.server.db_path, session["user_id"], payload)})
+        self.respond(200, {"student": doctor.lookup(self.portal_server.db_path, session["user_id"], payload)})
 
     def post_doctor_note(self, session, payload):
-        self.respond(201, {"note": doctor.submit(self.server.db_path, session["user_id"], payload)})
+        self.respond(201, {"note": doctor.submit(self.portal_server.db_path, session["user_id"], payload)})
 
     def post_user(self, session, payload):
         def action(db):
@@ -675,10 +712,12 @@ class PortalHandler(BaseHTTPRequestHandler):
             reviewed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
             db.execute("UPDATE note_metadata SET review_status = ? WHERE note_id = ?",
                        (review_status, note_id))
-            db.execute("""INSERT INTO note_review_history
+            review = db.execute("""INSERT INTO note_review_history
                 (note_id, reviewer_user_id, review_status, comment, reviewed_at)
                 VALUES (?, ?, ?, ?, ?)""",
                 (note_id, session["user_id"], review_status, comment, reviewed_at))
+            db.execute("INSERT INTO note_notifications (note_id, review_id) VALUES (?, ?)",
+                       (note_id, review.lastrowid))
             return {"ok": True, "review_status": review_status, "comment": comment,
                     "reviewed_at": reviewed_at}
         self.write(action)
@@ -688,22 +727,31 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--db", help="SQLite database path (default: data/db.sqlite3). Accepts an existing database, empty scaffold, or new file.")
+    parser.add_argument("--mail-mode", choices=("capture", "smtp"), default="capture",
+                        help="Use the local demo inbox (default) or send mail by STARTTLS SMTP.")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("Port must be between 1 and 65535.")
+    try:
+        smtp = notifications.SmtpSettings.from_environment() if args.mail_mode == "smtp" else None
+    except ValueError as exc:
+        parser.error(str(exc))
     db_path = Path(args.db) if args.db else ROOT / "data" / DEMO_FILENAME
     initialize_demo(db_path)
     with connect(db_path) as db:
         if not db.execute("SELECT 1 FROM accounts").fetchone():
             print("\nNo accounts yet. In another terminal run: python3 manage.py demo-accounts")
     try:
-        server = PortalServer(("127.0.0.1", args.port), db_path)
+        server = PortalServer(("127.0.0.1", args.port), db_path, demo_inbox=smtp is None)
     except OSError as exc:
         parser.exit(1, f"Cannot start the demo: {exc}\nTry: python3 server.py --port 8001\n")
     print(f"\nSchoolNote • local classroom prototype\nOpen http://127.0.0.1:{args.port}\n"
-          f"Demo database: {db_path}\nFictional classroom demo only. Press Ctrl+C to stop.\n", flush=True)
+          f"Demo database: {db_path}\n"
+          f"Mail: {'demo inbox in the parent and doctor portals' if smtp is None else 'STARTTLS SMTP'}\n"
+          "Fictional classroom demo only. Press Ctrl+C to stop.\n", flush=True)
     try:
-        server.serve_forever()
+        with notifications.delivery_worker(db_path, smtp):
+            server.serve_forever()
     except KeyboardInterrupt:
         print("\nDemo stopped.")
     finally:
