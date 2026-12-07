@@ -2,9 +2,19 @@
 
 // All data comes from the Python API. No student records are hard-coded here.
 const $ = (id) => document.getElementById(id);
-const state = { user: null, csrf: null, parent: null, staff: null, children: [], absences: [], notes: [], staffData: null, view: "absences" };
+const state = {
+  user: null, csrf: null, parent: null, staff: null, children: [], absences: [], notes: [], staffData: null, view: "absences",
+  // F6: the note being edited on the submit form, or null for a new note.
+  editing: null, currentNote: null,
+  // F9: help requests, and which staff page is showing.
+  supportRequests: [], staffSupport: null, staffView: "staff-overview", openSupport: null
+};
 const attendanceLabels = { excused: "Excused", pending: "Pending review", unexcused: "Unexcused" };
-const reviewLabels = { accepted: "Approved", pending: "Pending", approved: "Approved", rejected: "Rejected", needs_correction: "Needs Correction" };
+const reviewLabels = { accepted: "Approved", pending: "Pending", approved: "Approved", rejected: "Rejected", needs_correction: "Needs Correction", withdrawn: "Withdrawn" };
+const supportCategoryLabels = { sign_in: "Signing in or my password", submitting: "Submitting a note", uploading: "Uploading a scan", viewing: "Viewing absences or notes", other: "Something else" };
+const supportStatusLabels = { open: "Open", in_progress: "In progress", resolved: "Resolved" };
+// A withdrawn note stays visible in history but no longer explains the absence.
+const activeNotes = (notes) => notes.filter((note) => note.review_status !== "withdrawn");
 let loadController;
 let searchTimer;
 let noteController;
@@ -35,6 +45,11 @@ function day(iso) {
     .format(new Date(iso + "T12:00:00"));
 }
 function dateList(dates) { return dates.map(day).join(" · "); }
+// Timestamps are stored in UTC; show them on the viewer's local calendar day.
+function when(isoTimestamp) {
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" })
+    .format(new Date(isoTimestamp));
+}
 function badge(status, labels) { return el("span", "badge " + status, labels[status] || status); }
 function showError(message) {
   $("global-error").textContent = message || "";
@@ -67,20 +82,26 @@ function clearFilters() {
   $("sort").value = "newest";
 }
 function setView() {
+  if (state.staff) return setStaffView();
   const route = location.hash.slice(1);
-  state.view = ["submit", "absences", "notes", "guide", "access"].includes(route) ? route : "absences";
+  state.view = ["submit", "absences", "notes", "guide", "access", "help"].includes(route) ? route : "absences";
   const titles = {
-  submit: "Submit a note",
-  absences: "Absence history",
-  notes: "Submitted notes",
-  guide: "Portal guide",
-  access: "Doctor access"
-};
-$("breadcrumb").textContent = titles[state.view];
-  $("record-area").hidden = ["guide", "submit", "access"].includes(state.view);
+    submit: state.editing ? "Edit a note" : "Submit a note",
+    absences: "Absence history",
+    notes: "Submitted notes",
+    guide: "Portal guide",
+    access: "Doctor access",
+    help: "Get help"
+  };
+  // Leaving the form ends an edit, so the next visit starts a new note.
+  if (state.view !== "submit" && state.editing) resetSubmitForm();
+  $("breadcrumb").textContent = titles[state.view];
+  $("record-area").hidden = ["guide", "submit", "access", "help"].includes(state.view);
   $("guide").hidden = state.view !== "guide";
   $("submit").hidden = state.view !== "submit";
   $("access").hidden = state.view !== "access";
+  $("help").hidden = state.view !== "help";
+  if (state.view === "help" && state.parent) loadSupport();
   $("access-new").hidden = true;
   $("access-new").replaceChildren();
   if (state.view === "access" && state.parent) loadCodes();
@@ -97,7 +118,7 @@ function renderSummary() {
     ["Total absences", state.absences.length, "Days missed in this view", "calendar"],
     ["Excused", state.absences.filter((a) => a.status === "excused").length, "School attendance status", "check"],
     ["Pending review", state.absences.filter((a) => a.status === "pending").length, "School attendance status", "clock"],
-    ["Missing notes", state.absences.filter((a) => !a.notes.length).length, "Absences with no document", "note"]
+    ["Missing notes", state.absences.filter((a) => !activeNotes(a.notes).length).length, "Absences with no document", "note"]
   ];
   $("summary").replaceChildren(...counts.map(([label, count, caption, symbol]) => {
     const article = el("article", "stat");
@@ -155,15 +176,15 @@ function render() {
       const linked = el("td");
       const actions = el("td");
       const actionWrap = el("div", "note-actions");
-      if (record.notes.length) {
-        record.notes.forEach((note) => {
-          const kind = el("span", "note-kind");
-          kind.append(icon("note"), el("span", "", (note.note_type === "doctor" ? "Doctor" : "Parent") + " · " + reviewLabels[note.review_status]));
-          linked.append(kind);
-          actionWrap.append(viewButton(note));
-        });
-      } else {
-        linked.append(el("span", "subtle", "No note attached"));
+      record.notes.forEach((note) => {
+        const kind = el("span", "note-kind");
+        kind.append(icon("note"), el("span", "", (note.note_type === "doctor" ? "Doctor" : "Parent") + " · " + reviewLabels[note.review_status]));
+        linked.append(kind);
+        actionWrap.append(viewButton(note));
+      });
+      // An absence whose only notes were withdrawn needs a new note.
+      if (!activeNotes(record.notes).length) {
+        if (!record.notes.length) linked.append(el("span", "subtle", "No note attached"));
         const submit = el("button", "view-button", "Submit note ↗");
         submit.type = "button";
         submit.setAttribute("aria-label", "Submit a note for " + fullName(record) + " on " + day(record.absence_date));
@@ -223,6 +244,11 @@ function updateSubmitFields() {
   $("submit-scan-fields").hidden = !scan;
   $("submit-clinic-field").hidden = !doctor;
   $("submit-signer-label").textContent = doctor ? "Doctor or provider name" : "Parent or guardian name";
+  $("submit-keep-file").hidden = !(scan && canKeepFile());
+}
+// When editing a scanned note, the parent may leave the file empty to keep it.
+function canKeepFile() {
+  return Boolean(state.editing) && state.editing.mime_type !== "text/plain";
 }
 function defaultSigner() {
   $("submit-signer").value = $("submit-type").value === "parent" && state.parent ? fullName(state.parent) : "";
@@ -232,12 +258,13 @@ function showSubmitError(message) {
   $("submit-error").hidden = !message;
   if (message) $("submit-error").focus();
 }
-function showSubmitSuccess(note) {
+function showSubmitSuccess(note, edited) {
   const box = $("submit-success");
   const details = "Linked to " + dateList(note.linked_dates) + ". Review status: Pending.";
   const link = el("a", "text-button", "View submitted notes");
   link.href = "#notes";
-  box.replaceChildren(el("strong", "", "Note " + note.note_id + " submitted."), el("p", "", details));
+  box.replaceChildren(el("strong", "", "Note " + note.note_id + (edited ? " updated." : " submitted.")), el("p", "", details));
+  if (edited) box.append(el("p", "", "The earlier version is saved in the note's history."));
   if (note.unmatched_dates.length) {
     box.append(el("p", "", "The school has no absence recorded on " + dateList(note.unmatched_dates) + ". Staff will see this when they review the note."));
   }
@@ -247,11 +274,45 @@ function showSubmitSuccess(note) {
   box.focus();
 }
 function resetSubmitForm() {
+  state.editing = null;
   $("submit-form").reset();
+  $("submit-student").disabled = false;
+  $("submit-title").textContent = "New absence note";
+  $("submit-intro").textContent = "Use fictional information only. The school reviews each note and sets the attendance status.";
+  $("submit-button").textContent = "Submit note";
+  $("cancel-edit").hidden = true;
   showSubmitError("");
   $("submit-success").hidden = true;
   updateSubmitFields();
   defaultSigner();
+}
+// F6: load a pending note into the submit form so the parent can change it.
+function startEdit(note) {
+  resetSubmitForm();
+  state.editing = { note_id: note.note_id, mime_type: note.mime_type, filename: note.filename };
+  const dates = note.claimed_dates.length ? note.claimed_dates : note.absence_dates;
+  $("submit-student").value = String(note.student_id);
+  $("submit-student").disabled = true;  // the child can't change; withdraw and resubmit instead
+  $("submit-type").value = note.note_type;
+  $("submit-start").value = dates[0];
+  $("submit-end").value = dates[dates.length - 1];
+  const scan = note.mime_type !== "text/plain";
+  document.querySelector(`input[name="submit-method"][value="${scan ? "scan" : "template"}"]`).checked = true;
+  const fields = note.template_fields || { signer: "", clinic: "", reason: "" };
+  $("submit-signer").value = fields.signer;
+  $("submit-clinic").value = fields.clinic;
+  $("submit-reason").value = fields.reason;
+  $("submit-keep-file").textContent = "Leave the file empty to keep " + note.filename + ".";
+  $("submit-title").textContent = "Edit note " + note.note_id;
+  $("submit-intro").textContent = "You can change a note until the school reviews it. Your changes replace the current note, and the earlier version is saved in its history.";
+  $("submit-button").textContent = "Save changes";
+  $("cancel-edit").hidden = false;
+  updateSubmitFields();
+  if ($("note-dialog").open) $("note-dialog").close();
+  // pushState does not fire hashchange, so show the form now and move focus to it.
+  if (location.hash !== "#submit") history.pushState(null, "", "#submit");
+  setView();
+  $("submit-title").focus();
 }
 function startNoteFor(absence) {
   resetSubmitForm();
@@ -276,7 +337,7 @@ function submissionProblem() {
   if (start > end) return "The first day missed must be on or before the last day missed.";
   if (submitMethod() === "scan") {
     const file = $("submit-file").files[0];
-    if (!file) return "Choose a PDF, PNG, or JPEG file.";
+    if (!file) return canKeepFile() ? "" : "Choose a PDF, PNG, or JPEG file.";
     if (file.size > MAX_UPLOAD_BYTES) return "The file must be 5 MB or smaller.";
     return "";
   }
@@ -295,25 +356,28 @@ async function submitNote(event) {
   $("submit-button").disabled = true;
   try {
     const method = submitMethod();
+    const editing = state.editing;
     const payload = {
       method,
-      student_id: Number($("submit-student").value),
       note_type: $("submit-type").value,
       start_date: $("submit-start").value,
       end_date: $("submit-end").value
     };
+    if (!editing) payload.student_id = Number($("submit-student").value);
     if (method === "scan") {
       const file = $("submit-file").files[0];
-      payload.filename = file.name;
-      payload.file_data = await fileToBase64(file);
+      if (file) {  // when editing, no file means keep the current one
+        payload.filename = file.name;
+        payload.file_data = await fileToBase64(file);
+      }
     } else {
       payload.signer = $("submit-signer").value;
       payload.clinic = $("submit-clinic").value;
       payload.reason = $("submit-reason").value;
     }
-    const { note } = await post("/api/notes", payload);
+    const { note } = await post(editing ? "/api/notes/" + editing.note_id + "/edit" : "/api/notes", payload);
     resetSubmitForm();
-    showSubmitSuccess(note);
+    showSubmitSuccess(note, Boolean(editing));
     await refresh();
   } catch (error) {
     showSubmitError(error.message);
@@ -482,26 +546,56 @@ async function openStaffNote(id, button) {
     $("staff-review-history").replaceChildren(...(history.length ? history.map((item) => {
       const li = el("li");
       li.append(el("strong", "", (reviewLabels[item.review_status] || item.review_status) + " · " +
-        item.reviewer_fname + " " + item.reviewer_lname + " · " + day(item.reviewed_at.slice(0, 10))),
+        item.reviewer_fname + " " + item.reviewer_lname + " · " + when(item.reviewed_at)),
         el("p", "", item.comment));
       return li;
     }) : [el("li", "subtle", "No staff review has been recorded.")]));
-    const terminal = ["approved", "accepted", "rejected"].includes(note.review_status);
+    $("staff-version-history").replaceChildren(...versionItems(note.versions || [], "/api/staff/notes/" + note.note_id));
+    const terminal = ["approved", "accepted", "rejected", "withdrawn"].includes(note.review_status);
     $("staff-review-form").hidden = terminal;
     $("staff-review-comment").value = "";
     $("staff-review-form").dataset.noteId = note.note_id;
     if (!$("staff-review-dialog").open) $("staff-review-dialog").showModal();
-    $("staff-review-comment").focus();
+    if (!terminal) $("staff-review-comment").focus();
   } catch (error) {
     showStaffError(error.message);
   } finally { button.disabled = false; }
 }
+// F6: list the saved earlier versions of a note, newest first, with a download link for each.
+function versionItems(versions, noteUrl) {
+  if (!versions.length) return [el("li", "subtle", "No changes since this note was submitted.")];
+  return versions.map((version) => {
+    const li = el("li");
+    const withdrawn = version.change_type === "withdrawn";
+    li.append(el("strong", "", (withdrawn ? "Withdrawn" : "Edited") + " by " + version.changed_by_fname + " " +
+      version.changed_by_lname + " · " + when(version.changed_at)));
+    li.append(el("p", "", "Saved copy: version " + version.version_number + (withdrawn ? " as it was when withdrawn" : " as it was before the edit") +
+      " · " + (version.note_type === "doctor" ? "Doctor" : "Parent") + " note" +
+      (version.claimed_dates.length ? " · " + dateList(version.claimed_dates) : "")));
+    const link = el("a", "text-button", "Download version " + version.version_number);
+    link.href = noteUrl + "/versions/" + version.version_number + "/file";
+    link.download = version.filename;
+    li.append(link);
+    return li;
+  });
+}
+function renderNoteChange(note) {
+  $("withdraw-confirm").hidden = true;
+  $("note-change-error").hidden = true;
+  $("note-change-actions").hidden = !note.can_change;
+  let text = "The school has reviewed this note, so it can no longer be changed.";
+  if (note.can_change) text = "You can edit or withdraw this note until the school reviews it.";
+  else if (note.review_status === "withdrawn") text = "This note was withdrawn. It is kept here for your records.";
+  else if (note.review_status === "pending") text = "Only the person who submitted this note can change it.";
+  $("note-change-text").textContent = text;
+}
 async function openNote(id, button) {
-  button.disabled = true;
+  if (button) button.disabled = true;
   noteController?.abort();
   noteController = new AbortController();
   try {
     const { note } = await api("/api/notes/" + id, { signal: noteController.signal });
+    state.currentNote = note;
     $("note-title").textContent = (note.note_type === "doctor" ? "Doctor" : "Parent") + " note · " + fullName(note);
     $("note-meta").replaceChildren(badge(note.review_status, reviewLabels), el("p", "", "Covers: " + dateList(note.absence_dates)), el("p", "", "Submitted: " + day(note.submitted_at)));
     const fileUrl = "/api/notes/" + note.note_id + "/file";
@@ -516,10 +610,209 @@ async function openNote(id, button) {
     $("note-source").textContent = noteSource(note);
     $("download-note").href = fileUrl;
     $("download-note").download = note.filename;
+    $("note-history").replaceChildren(...versionItems(note.versions, "/api/notes/" + note.note_id));
+    renderNoteChange(note);
     if (!$("note-dialog").open) $("note-dialog").showModal();
   } catch (error) {
     if (error.name !== "AbortError") showError(error.message);
-  } finally { button.disabled = false; }
+  } finally { if (button) button.disabled = false; }
+}
+async function withdrawCurrentNote() {
+  const note = state.currentNote;
+  if (!note) return;
+  $("withdraw-yes").disabled = true;
+  try {
+    await post("/api/notes/" + note.note_id + "/withdraw");
+    await openNote(note.note_id);  // reload to show the Withdrawn status and history
+    await refresh();
+  } catch (error) {
+    $("note-change-error").textContent = error.message;
+    $("note-change-error").hidden = false;
+  } finally { $("withdraw-yes").disabled = false; }
+}
+
+// ---- F9: technical help requests ------------------------------------------
+function statCards(stats) {
+  return stats.map(([label, count, caption, symbol]) => {
+    const article = el("article", "stat");
+    const top = el("div", "stat-top");
+    top.append(el("span", "", label), icon(symbol));
+    article.append(top, el("div", "stat-value", count), el("p", "stat-caption", caption));
+    return article;
+  });
+}
+function showHelpError(message) {
+  $("help-error").textContent = message || "";
+  $("help-error").hidden = !message;
+  if (message) $("help-error").focus();
+}
+async function loadSupport() {
+  try {
+    state.supportRequests = (await api("/api/support")).requests;
+  } catch (error) {
+    state.supportRequests = [];
+    showHelpError(error.message);
+  }
+  renderSupport();
+}
+function renderSupport() {
+  const requests = state.supportRequests;
+  $("help-count").textContent = requests.length + (requests.length === 1 ? " request" : " requests");
+  $("help-empty").hidden = requests.length > 0;
+  $("help-list").hidden = requests.length === 0;
+  $("help-list").replaceChildren(...requests.map((request) => {
+    const card = el("article", "support-card");
+    const top = el("div", "support-card-top");
+    top.append(el("strong", "", request.subject), badge(request.status, supportStatusLabels));
+    card.append(top, el("p", "subtle", supportCategoryLabels[request.category] + " · Sent " +
+      when(request.created_at) + " · " + request.message_count +
+      (request.message_count === 1 ? " message" : " messages")));
+    if (request.last_author_role === "attendance_staff" && request.status !== "resolved") {
+      card.append(el("span", "support-new", "Staff replied"));
+    }
+    const open = el("button", "view-button", "Open request ↗");
+    open.type = "button";
+    open.addEventListener("click", () => openSupport(request.request_id, open));
+    card.append(open);
+    return card;
+  }));
+}
+async function sendHelpRequest(event) {
+  event.preventDefault();
+  $("help-success").hidden = true;
+  const category = $("help-category").value;
+  const subject = $("help-subject").value.trim();
+  const message = $("help-message").value.trim();
+  const problem = !category ? "Choose what you need help with." : !subject ? "Enter a subject." :
+    !message ? "Describe the problem." : "";
+  showHelpError(problem);
+  if (problem) return;
+  $("help-button").disabled = true;
+  try {
+    const { request } = await post("/api/support", { category, subject, message });
+    $("help-form").reset();
+    const box = $("help-success");
+    box.replaceChildren(el("strong", "", "Request sent."),
+      el("p", "", "Staff at " + request.campus_name + " will reply here. You can find it under Your help requests."));
+    box.hidden = false;
+    box.focus();
+    await loadSupport();
+  } catch (error) {
+    showHelpError(error.message);
+  } finally { $("help-button").disabled = false; }
+}
+async function openSupport(id, button) {
+  const staff = Boolean(state.staff);
+  if (button) button.disabled = true;
+  try {
+    const { request } = await api((staff ? "/api/staff/support/" : "/api/support/") + id);
+    renderSupportDialog(request);
+    if (!$("support-dialog").open) $("support-dialog").showModal();
+    if (!$("support-reply-form").hidden) $("support-reply").focus();
+  } catch (error) {
+    if (staff) showStaffError(error.message); else showHelpError(error.message);
+  } finally { if (button) button.disabled = false; }
+}
+function renderSupportDialog(request) {
+  const staff = Boolean(state.staff);
+  state.openSupport = request;
+  $("support-title").textContent = request.subject;
+  const meta = [badge(request.status, supportStatusLabels), el("p", "", supportCategoryLabels[request.category]),
+    el("p", "", "Sent " + when(request.created_at) + " to " + request.campus_name)];
+  if (staff) {
+    meta.push(el("p", "", "From " + request.parent_fname + " " + request.parent_lname + " · " +
+      request.parent_email + " · " + request.parent_phone));
+  }
+  $("support-meta").replaceChildren(...meta);
+  $("support-thread").replaceChildren(...request.messages.map((message) => {
+    const fromParent = message.author_role === "parent";
+    const li = el("li", "support-message " + (fromParent ? "from-parent" : "from-staff"));
+    const name = message.author_fname + " " + message.author_lname;
+    const who = fromParent ? (staff ? name + " (parent)" : "You") : name + " (school staff)";
+    li.append(el("strong", "", who + " · " + when(message.created_at)), el("p", "", message.body));
+    return li;
+  }));
+  // Parents can't reply once staff resolve a request; staff can always reply or reopen.
+  const closed = !staff && request.status === "resolved";
+  $("support-reply-form").hidden = closed;
+  $("support-closed").hidden = !closed;
+  $("support-status-field").hidden = !staff;
+  if (staff) $("support-status").value = request.status === "open" ? "in_progress" : request.status;
+  $("support-reply").value = "";
+  $("support-reply-error").hidden = true;
+}
+async function sendSupportReply(event) {
+  event.preventDefault();
+  const request = state.openSupport;
+  if (!request) return;
+  const staff = Boolean(state.staff);
+  const message = $("support-reply").value.trim();
+  if (!message) {
+    $("support-reply-error").textContent = "Write a reply first.";
+    $("support-reply-error").hidden = false;
+    return;
+  }
+  const body = { message };
+  if (staff) body.status = $("support-status").value;
+  $("support-send").disabled = true;
+  try {
+    const data = await post((staff ? "/api/staff/support/" : "/api/support/") + request.request_id + "/messages", body);
+    renderSupportDialog(data.request);
+    if (staff) await refreshStaffSupport(); else await loadSupport();
+  } catch (error) {
+    $("support-reply-error").textContent = error.message;
+    $("support-reply-error").hidden = false;
+  } finally { $("support-send").disabled = false; }
+}
+function setStaffView() {
+  state.staffView = location.hash.slice(1) === "staff-help" ? "staff-help" : "staff-overview";
+  const help = state.staffView === "staff-help";
+  $("staff-overview-area").hidden = help;
+  $("staff-help").hidden = !help;
+  $("staff-breadcrumb").textContent = help ? "Help requests" : "School overview";
+  document.querySelectorAll("[data-staff-view]").forEach((link) => {
+    const active = link.dataset.staffView === state.staffView;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  if (help) refreshStaffSupport();
+}
+async function refreshStaffSupport() {
+  if (!state.staff) return;
+  const query = new URLSearchParams();
+  if ($("staff-help-status").value) query.set("status", $("staff-help-status").value);
+  $("staff-help-records").setAttribute("aria-busy", "true");
+  try {
+    state.staffSupport = await api("/api/staff/support?" + query);
+  } catch (error) {
+    state.staffSupport = null;
+    showStaffError(error.message);
+  } finally { $("staff-help-records").setAttribute("aria-busy", "false"); }
+  renderStaffSupport();
+}
+function renderStaffSupport() {
+  const data = state.staffSupport || { requests: [], counts: { open: 0, in_progress: 0, resolved: 0 } };
+  $("staff-help-count").textContent = data.counts.open;
+  $("staff-help-count").hidden = !data.counts.open;
+  $("staff-help-summary").replaceChildren(...statCards([
+    ["Open", data.counts.open, "Waiting for a first reply", "clock"],
+    ["In progress", data.counts.in_progress, "Staff have replied", "note"],
+    ["Resolved", data.counts.resolved, "Closed requests", "check"]
+  ]));
+  const requests = data.requests;
+  $("staff-help-records-count").textContent = requests.length + (requests.length === 1 ? " request" : " requests") + " in this view";
+  $("staff-help-empty").hidden = requests.length > 0;
+  $("staff-help-records").hidden = requests.length === 0;
+  $("staff-help-records").replaceChildren(makeTable("Help requests from parents",
+    ["RECEIVED", "PARENT", "TOPIC", "SUBJECT", "STATUS", "ACTION"],
+    requests.map((request) => {
+      const open = el("button", "view-button", "Open request " + request.request_id);
+      open.type = "button";
+      open.addEventListener("click", () => openSupport(request.request_id, open));
+      return [when(request.created_at), request.parent_fname + " " + request.parent_lname,
+        supportCategoryLabels[request.category], request.subject, badge(request.status, supportStatusLabels), open];
+    })));
 }
 async function startPortal(session) {
   state.parent = session.user;
@@ -535,6 +828,10 @@ async function startPortal(session) {
   $("access-student").replaceChildren(...children.map((c) => new Option(fullName(c), c.student_id)));
   resetSubmitForm();
   clearFilters();
+  state.supportRequests = [];
+  $("help-form").reset();
+  $("help-success").hidden = true;
+  $("help-error").hidden = true;
   $("portal").hidden = false;
   setView();
   await refresh();
@@ -555,7 +852,11 @@ async function startStaffPortal(session) {
   $("staff-end").value = "";
   $("staff-attendance").value = "";
   $("staff-review").value = "";
+  $("staff-help-status").value = "";
+  setStaffView();
   await refreshStaff();
+  // Load help requests on every start so the sidebar shows the open count.
+  if (state.staffView !== "staff-help") await refreshStaffSupport();
 }
 async function loadCodes() {
   try {
@@ -740,6 +1041,25 @@ $("search").addEventListener("input", () => { clearTimeout(searchTimer); searchT
 $("sort").addEventListener("change", render);
 for (const id of ["reset-filters", "empty-reset"]) $(id).addEventListener("click", () => { clearTimeout(searchTimer); clearFilters(); refresh(); });
 $("submit-form").addEventListener("submit", submitNote);
+// F6: edit and withdraw from the note viewer.
+$("edit-note").addEventListener("click", () => { if (state.currentNote) startEdit(state.currentNote); });
+$("withdraw-note").addEventListener("click", () => {
+  $("note-change-actions").hidden = true;
+  $("withdraw-confirm").hidden = false;
+  $("withdraw-cancel").focus();
+});
+$("withdraw-cancel").addEventListener("click", () => {
+  $("withdraw-confirm").hidden = true;
+  $("note-change-actions").hidden = false;
+  $("withdraw-note").focus();
+});
+$("withdraw-yes").addEventListener("click", withdrawCurrentNote);
+$("cancel-edit").addEventListener("click", () => { resetSubmitForm(); location.hash = "#absences"; });
+// F9: help requests for parents and staff.
+$("help-form").addEventListener("submit", sendHelpRequest);
+$("support-reply-form").addEventListener("submit", sendSupportReply);
+$("close-support").addEventListener("click", () => $("support-dialog").close());
+$("staff-help-status").addEventListener("change", refreshStaffSupport);
 document.querySelectorAll('input[name="submit-method"]').forEach((radio) => radio.addEventListener("change", updateSubmitFields));
 $("submit-type").addEventListener("change", () => { updateSubmitFields(); defaultSigner(); });
 $("close-note").addEventListener("click", () => $("note-dialog").close());

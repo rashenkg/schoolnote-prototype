@@ -7,9 +7,59 @@ DEMO_FILENAME = "db.sqlite3"
 PROJECT_SCAFFOLD_TABLES = {"campus", "campus_user_assoc", "notes", "users"}
 
 
+# F6 adds the 'withdrawn' review status. SQLite cannot change a CHECK constraint
+# in place, so an older note_metadata table is rebuilt with every row copied.
+REBUILD_NOTE_METADATA = """
+BEGIN;
+DROP TRIGGER IF EXISTS lock_final_note_document;
+CREATE TABLE note_metadata_rebuilt (
+    note_id INTEGER PRIMARY KEY REFERENCES notes(note_id),
+    note_type TEXT NOT NULL CHECK (note_type IN ('parent', 'doctor')),
+    review_status TEXT NOT NULL CHECK (review_status IN
+        ('accepted', 'pending', 'approved', 'rejected', 'needs_correction', 'withdrawn')),
+    submitted_at TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    mime_type TEXT NOT NULL CHECK (mime_type IN
+        ('text/plain', 'application/pdf', 'image/png', 'image/jpeg'))
+);
+INSERT INTO note_metadata_rebuilt (note_id, note_type, review_status, submitted_at, filename, mime_type)
+    SELECT note_id, note_type, review_status, submitted_at, filename, mime_type FROM note_metadata;
+DROP TABLE note_metadata;
+ALTER TABLE note_metadata_rebuilt RENAME TO note_metadata;
+COMMIT;
+"""
+
+
+def allow_withdrawn_status(db):
+    """Let an older demo database store withdrawn notes (F6), keeping every record.
+
+    Runs in one transaction, so a failure leaves the database unchanged. Later
+    starts see the new constraint and skip it.
+    """
+    table_sql = db.execute("""SELECT sql FROM sqlite_master
+        WHERE type = 'table' AND name = 'note_metadata'""").fetchone()[0]
+    if "'withdrawn'" in table_sql:
+        return
+    db.commit()
+    db.execute("PRAGMA foreign_keys = OFF")
+    try:
+        db.executescript(REBUILD_NOTE_METADATA)
+    except sqlite3.Error:
+        db.rollback()
+        raise
+    finally:
+        db.execute("PRAGMA foreign_keys = ON")
+    problems = db.execute("PRAGMA foreign_key_check").fetchall()
+    if problems:
+        raise ValueError(f"Database upgrade found broken references: {problems[:5]}")
+
+
 def apply_extension_tables(db):
-    """Add account and notification tables while preserving existing demo records."""
-    for filename in ("auth_schema.sql", "notification_schema.sql"):
+    """Add account, notification, note history (F6) and help request (F9) tables
+    while preserving existing demo records."""
+    allow_withdrawn_status(db)
+    for filename in ("auth_schema.sql", "notification_schema.sql",
+                     "note_history_schema.sql", "support_schema.sql"):
         db.executescript((ROOT / filename).read_text(encoding="utf-8"))
 
 

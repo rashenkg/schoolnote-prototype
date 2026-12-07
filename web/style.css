@@ -177,3 +177,42 @@ button.nav-link{border:0;background:none;width:100%;text-align:left;font:inherit
     overflow-wrap: anywhere;
     margin-bottom: 0;
 }
+
+/* F6 edit and withdraw a note */
+.badge.withdrawn{background:#eef1f3;color:#5f6f79}
+.submit-actions{display:flex;gap:10px;flex-wrap:wrap}
+.keep-file{color:#2c5f4c;font-weight:600}
+.note-change .review-actions{margin-top:10px}
+.note-change .error{margin-top:8px}
+.withdraw-confirm{margin-top:10px;background:#fff6f4;border:1px solid #ecd3cf;border-radius:8px;padding:12px 14px;font-size:11px}
+.review-history-block li .text-button{font-size:11px;padding:2px 0}
+
+/* F9 technical help requests */
+.badge.open{background:#fbf3e5;color:#956f2c}
+.badge.in_progress{background:#eaf2f6;color:#245b79}
+.badge.resolved{background:#edf5f0;color:#3b775f}
+.help-view{display:grid;gap:18px;max-width:760px}
+.support-list{display:grid;gap:10px;padding:0 21px 21px}
+.support-card{border:1px solid var(--line);border-radius:10px;padding:13px 15px;display:grid;gap:4px}
+.support-card-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.support-card-top strong{font-size:13px}
+.support-card .view-button{justify-self:start}
+.support-new{justify-self:start;font-size:9px;font-weight:700;letter-spacing:.6px;color:#245b79;background:#eaf2f6;border-radius:5px;padding:3px 7px}
+#support-dialog{width:min(680px,94vw)}
+.support-thread{list-style:none;margin:0;padding:4px 26px 18px;display:grid;gap:10px;max-height:46vh;overflow:auto}
+.support-message{border-radius:10px;padding:11px 14px;font-size:12px;max-width:88%}
+.support-message strong{display:block;font-size:10px;color:#4f626e;margin-bottom:3px}
+.support-message p{white-space:pre-wrap;overflow-wrap:anywhere}
+.from-parent{background:#f3f6f7;justify-self:start}
+.from-staff{background:#eaf2f6;justify-self:end}
+.support-status-field{margin-top:10px;max-width:260px}
+.support-status-field label{font-size:11px;font-weight:600;display:block;margin-bottom:7px}
+.support-closed{padding:14px 26px 22px;font-size:11px;color:var(--muted);border-top:1px solid #edf1f3}
+.nav-count{margin-left:auto;background:#d3a255;color:#152e40;font-size:10px;font-weight:700;border-radius:9px;min-width:18px;padding:1px 6px;text-align:center}
+.help-filter-bar{display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap;background:white;border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;margin-bottom:16px}
+.help-filter-bar .field{width:220px}
+.help-filter-bar .filter-caption{margin:0 0 10px}
+.help-stats .stat:nth-child(1) .stat-value{color:var(--amber)}
+.help-stats .stat:nth-child(2) .stat-value{color:var(--blue)}
+.help-stats .stat:nth-child(3) .stat-value{color:var(--green)}
+@media(max-width:520px){.support-thread{padding:4px 15px 15px}.support-message{max-width:100%}.help-filter-bar .field{width:100%}}
