@@ -27,17 +27,14 @@ Esta cuenta solo representa el alcance escolar de Maple Grove. No contiene datos
 4. Escribe:
 
 ```bash
-python3 manage.py demo-accounts
 python3 server.py
 ```
-
-El primer comando solo hace falta una vez. Muestra una contraseña temporal para cada cuenta ficticia: cópialas, porque no se vuelven a mostrar.
 
 5. Deja Terminal abierta. En Chrome o Safari entra a:
 
 **http://127.0.0.1:8000**
 
-6. Inicia sesión con `maria@example.test` y su contraseña temporal; luego elige una contraseña nueva de al menos 12 caracteres. Las otras cuentas son `daniel@example.test` (padre), `casey.staff@example.test` (asistencia), `alex.admin@example.test` (administrador) y `dr.sam@example.test` (médico). Si olvidas una, usa `python3 manage.py reset-password correo`.
+6. Inicia sesión con `maria@example.test` y la contraseña `demo-fall-2026`. Las otras cuentas usan la misma contraseña: `daniel@example.test` (padre), `casey.staff@example.test` (asistencia), `alex.admin@example.test` (administrador) y `dr.sam@example.test` (médico). Si alguien cambia una contraseña, `python3 manage.py demo-accounts` las restaura.
 
 Para cerrar el programa, vuelve a Terminal y presiona **Control + C**.
 
@@ -101,4 +98,4 @@ Puedes mostrarlo en este orden: abrir Maria → elegir Noah → filtrar October 
 
 Es un prototipo local de las tareas 2, 4 y 5. Tiene inicio de sesión con contraseña, administración de usuarios y un portal para médicos (ver `README.md`), pero no está integrado con la base de datos del grupo. Los padres pueden enviar notas con una plantilla o subir un PDF, PNG o JPEG, pero no hay reconocimiento de texto ni captura con la cámara del teléfono. La vista escolar registra decisiones de revisión en su base ficticia, pero no modifica el estado de asistencia. Los documentos de muestra son texto; los archivos subidos solo se han comprobado en Chrome de escritorio.
 
-El servidor solo escucha en tu propio equipo. No lo publiques ni lo uses con datos reales de estudiantes. Para reiniciar los ejemplos, detén el programa y elimina el archivo `data/db.sqlite3`; se vuelve a crear en el siguiente inicio. Esto también borra las cuentas: ejecuta otra vez `python3 manage.py demo-accounts`.
+El servidor solo escucha en tu propio equipo. No lo publiques ni lo uses con datos reales de estudiantes. Para reiniciar los ejemplos, detén el programa y elimina el archivo `data/db.sqlite3`; se vuelve a crear en el siguiente inicio. Las cuentas ficticias también se vuelven a crear.

@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """SchoolNote: parent, attendance staff, doctor and administrator portals.
 
-Run: python3 manage.py demo-accounts   (once, prints temporary passwords)
-     python3 server.py
+Run: python3 server.py   (demo logins are listed in README.md)
 This server deliberately binds ONLY to 127.0.0.1 and has no HTTPS. It is a
 classroom prototype: do not deploy it or use it with real student data.
 """
@@ -20,6 +19,7 @@ from urllib.parse import parse_qs, urlsplit
 import admin
 import auth
 import doctor
+import manage
 from common import (APIError, MAX_UPLOAD_BYTES, connect, insert_note, single_line_field,
                     submission_dates, text_field, uploaded_note)
 from seed_demo import ROOT, DEMO_FILENAME, initialize_demo
@@ -693,15 +693,13 @@ def main():
         parser.error("Port must be between 1 and 65535.")
     db_path = Path(args.db) if args.db else ROOT / "data" / DEMO_FILENAME
     initialize_demo(db_path)
-    with connect(db_path) as db:
-        if not db.execute("SELECT 1 FROM accounts").fetchone():
-            print("\nNo accounts yet. In another terminal run: python3 manage.py demo-accounts")
+    manage.create_demo_accounts(db_path)
     try:
         server = PortalServer(("127.0.0.1", args.port), db_path)
     except OSError as exc:
         parser.exit(1, f"Cannot start the demo: {exc}\nTry: python3 server.py --port 8001\n")
     print(f"\nSchoolNote • local classroom prototype\nOpen http://127.0.0.1:{args.port}\n"
-          f"Demo database: {db_path}\nFictional classroom demo only. Press Ctrl+C to stop.\n", flush=True)
+          f"Demo database: {db_path}\nDemo logins are listed in README.md.\nFictional classroom demo only. Press Ctrl+C to stop.\n", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

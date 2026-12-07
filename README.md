@@ -7,13 +7,16 @@ Prepared for CSC430. This is a runnable **standalone classroom prototype** with 
 Python 3.9+; standard library only.
 
 ```bash
-python3 manage.py demo-accounts   # once: creates logins and prints temporary passwords
 python3 server.py
 ```
 
 Open http://127.0.0.1:8000 and sign in. For another local port: `python3 server.py --port 8001`. Stop with Ctrl+C.
 
-| Demo login | Role |
+### Demo logins
+
+The server creates these on first start. All use the password **`demo-fall-2026`**.
+
+| Email | Role |
 | --- | --- |
 | `maria@example.test` | Parent of Noah, Emma and Lily |
 | `daniel@example.test` | Parent of Lucas |
@@ -21,7 +24,9 @@ Open http://127.0.0.1:8000 and sign in. For another local port: `python3 server.
 | `alex.admin@example.test` | Administrator |
 | `dr.sam@example.test` | Doctor |
 
-There are no built-in passwords. `demo-accounts` generates a random one per login, shows it once and requires a change at first sign-in. To start with your own administrator instead, or to recover an account:
+**Doctor walkthrough:** sign in as Maria, open **Doctor access** and create a code for Noah. Sign in as the doctor, enter the code and use September 28, 2026 for both dates. Then sign in as Casey to review the document.
+
+If someone changes a demo password or disables a demo account, `python3 manage.py demo-accounts` restores all five. Accounts that an administrator creates get a random temporary password instead. Other commands:
 
 ```bash
 python3 manage.py create-admin you@example.test --first-name Your --last-name Name
@@ -36,7 +41,7 @@ The default database is `data/db.sqlite3`. It is created on first use and is **n
 | --- | --- |
 | Password storage | PBKDF2-HMAC-SHA256, 600,000 iterations, random salt per password |
 | Password rules | 12–128 characters, not repetitive, not based on the email, `password` or `schoolnote` |
-| Temporary passwords | Issued on creation and reset; nothing else works until changed |
+| Temporary passwords | Issued to administrator-created and reset accounts; nothing else works until changed. Demo logins are exempt |
 | Sessions | Random token in an `HttpOnly`, `SameSite=Strict` cookie; only its hash is stored. Ends after 30 idle minutes or 8 hours |
 | Revocation | Sign-out, password change, reset, disabling, or a change of email, role, school or child |
 | Lockout | 5 failed sign-ins lock the account for 15 minutes; the error never says whether an email exists |
@@ -189,13 +194,13 @@ Task 5's school walkthrough and acceptance checklist are in `docs/task-5-handoff
 
 ### Checks completed for this standalone package
 
-- 54 automated tests passed on Linux with Python 3.14 and 3.9.
+- 55 automated tests passed on Linux with Python 3.14 and 3.9.
 - A scripted headless Chrome walkthrough covered sign-in with forced password change for all four roles, code creation, doctor upload, staff approval, account creation and disabling, session expiry and a phone-width layout.
 - Not checked: Safari, Firefox, physical phones, screen readers.
 
 ## Boundaries
 
-This is a **classroom-only local prototype**. Sign-in is real, but the surrounding deployment is not: the server binds to `127.0.0.1`, has no HTTPS (so the cookie is not marked `Secure`), and does not encrypt the database or scan uploads for malware. There is no multi-factor authentication, email delivery or self-service password recovery. Anyone who can run commands on the computer can create an administrator. Do not deploy this server or use real student or health information; that needs a production web server, HTTPS, privacy review (FERPA, and HIPAA considerations for providers) and verified provider onboarding.
+This is a **classroom demo**. The demo logins, including the administrator, have a published password. Sign-in works, but the surrounding deployment is not secure: the server binds to `127.0.0.1`, has no HTTPS (so the cookie is not marked `Secure`), and does not encrypt the database or scan uploads for malware. There is no multi-factor authentication, email delivery or self-service password recovery. Anyone who can run commands on the computer can create an administrator. Do not deploy this server or use real student or health information; that needs a production web server, HTTPS, privacy review (FERPA, and HIPAA considerations for providers) and verified provider onboarding.
 
 Students, schools and attendance records still come from the seed data; the administrator portal manages accounts only. The API loads the small dataset in memory; paging would be needed for larger datasets.
 
