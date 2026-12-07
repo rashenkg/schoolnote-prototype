@@ -17,7 +17,7 @@ If you already cloned SchoolNote, open a terminal in that checkout and run `git 
 
 For setup without Git, open the repository, select **main**, then choose **Code → Download ZIP**. Extract the ZIP and open a terminal in the extracted folder. For either setup method, run the server from the folder that contains `server.py`.
 
-### 2. Start a rehearsal
+### 2. Start SchoolNote
 
 Use Python 3.9 or newer. Check with `python3 --version` on macOS or `py -3 --version` on Windows. If the command is missing or the version is older, install [Python](https://www.python.org/downloads/) and open a new terminal. SchoolNote uses the Python standard library and creates its own SQLite database and fictional demo accounts on first start.
 
@@ -35,6 +35,8 @@ py -3 server.py --db data/rehearsal.sqlite3 --mail-mode capture
 
 Leave the terminal running and open [http://127.0.0.1:8000](http://127.0.0.1:8000) on that laptop. The address works on the laptop running SchoolNote. After setup, the local portal and **Demo email inbox** work offline. Capture mode keeps the messages in SchoolNote.
 
+Use the same startup command on the same laptop for rehearsal and class. SchoolNote keeps submitted notes, staff decisions, and captured emails in `data/rehearsal.sqlite3` when you stop the server with **Ctrl+C** and restart it later. If you already started with `data/presentation.sqlite3`, keep using that file.
+
 ### Demo logins
 
 The server creates these on first start. All use the password **`demo-fall-2026`**.
@@ -51,8 +53,9 @@ The server creates these on first start. All use the password **`demo-fall-2026`
 
 1. On the demo laptop, sign in as Maria in one browser profile and Casey in another. Use a third profile or a different browser for Dr. Sam if you're showing the doctor workflow. Tabs in one profile share a sign-in.
 2. As Maria, open **Submit a note**, follow **Read the school absence policy**, then return to the form. Submit a template for Noah Bennett with both dates set to **September 28, 2026** and a fictional reason. Write down the note number and confirm that **Received** appears in Maria's **Demo email inbox**. As Casey, confirm you can open the same note for review. If you're presenting F3, continue at step 2 of the [correction walkthrough](#f3-correction-resubmission-walkthrough).
-3. Before class, stop the rehearsal with **Ctrl+C** and run the same command with `data/presentation.sqlite3` in place of `data/rehearsal.sqlite3`. Use a new filename if a previous run already used `data/presentation.sqlite3`. Starting with a new file restores the original fictional records for the demo.
-4. Sign in again in the profiles you plan to use, then leave Maria on **Submit a note** and Casey on the staff dashboard. When you hand off a submitted note, give the next presenter its number and current status. Keep it pending if the next presenter needs to review it.
+3. Before presenting, confirm Maria and Casey are signed in and leave Maria on **Submit a note** and Casey on the staff dashboard. If you plan to start with the rehearsed note, give the next presenter its number and current status. Keep it **Pending** if they need to review it. If you already finished reviewing the note in rehearsal, submit a new one during the demo and use its number to find the live emails.
+
+If you want the original fictional records or an empty inbox, use a new database filename in the startup command.
 
 ### Troubleshooting on the demo laptop
 
@@ -64,7 +67,7 @@ The server creates these on first start. All use the password **`demo-fall-2026`
 
 ### Account and database commands
 
-If someone changes a demo password or disables a demo account, run `python3 manage.py --db data/presentation.sqlite3 demo-accounts` to restore the five demo logins. Use the same database file as your server and replace `python3` with `py -3` on Windows. Sign in again afterward. Accounts created by an administrator get a random temporary password.
+If someone changes a demo password or disables a demo account, run `python3 manage.py --db data/rehearsal.sqlite3 demo-accounts` to restore the five demo logins. Use the same database file as your server and replace `python3` with `py -3` on Windows. Sign in again afterward. Accounts created by an administrator get a random temporary password.
 
 ```bash
 python3 manage.py create-admin you@example.test --first-name Your --last-name Name
@@ -96,7 +99,7 @@ For a team handoff, leave Maria on **Submit a note** and Casey signed in separat
 1. As Maria, open **Submit a note** and follow **Read the school absence policy**. Show the three-school-day sample deadline, accepted reasons, and note instructions. The policy opens in a new tab so the form stays available. Its sample rules are for the demo, and the submission form applies the existing date and file checks.
 2. Submit a template for Noah Bennett for September 28, 2026. Use a brief fictional reason and keep the note number from the receipt. Open **Demo email inbox** to show **Received**.
 3. As Maria, create a Noah Bennett code from **Doctor access**. As Dr. Sam, redeem the code and write a note for October 22, 2026. Show **Received** in Dr. Sam’s inbox.
-4. As Casey, find the two notes by their receipt numbers. Approve Maria’s note with “The dates match the attendance record.” Return Dr. Sam’s note for correction with “Please confirm the date on the document.” Reject the seeded pending note **1004** for Emma Bennett with “The document does not support the reported date.”
+4. As Casey, find the two notes by their receipt numbers. Approve Maria’s note with “The dates match the attendance record.” Return Dr. Sam’s note for correction with “Please confirm the date on the document.” For rejection, use Emma Bennett’s seeded note **1004** if it is still pending. If you reviewed it in rehearsal, submit a new Emma note as Maria with both dates set to **October 26, 2026**, then reject that note as Casey with “The document does not support the reported date.”
 5. Use **Refresh inbox** in both sender windows. Maria sees **Approved** and **Rejected** with the corresponding comments. Dr. Sam sees **Returned for correction** with the staff comment. Capture mode keeps all messages on the local machine.
 
 ### Notification delivery
